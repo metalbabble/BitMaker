@@ -44,8 +44,15 @@ export function lowerAction(action: Action, nested: (actions: Action[], branch: 
           pos: START,
         },
       ];
+    case 'repeat':
+      return [{ kind: 'repeat', times: parseExpression(action.times), body: nested(action.then, 'then'), pos: START }];
+    // A block, so its local variables end with the action.
     case 'script':
-      return parseScript(action.code);
+      return [{ kind: 'block', body: parseScript(action.code), pos: START }];
+    case 'call_script':
+      return [call(action.script, ...action.args.map(parseExpression))];
+    case 'set_flip':
+      return [assign('flip_x', '=', action.horizontal ? '1' : '0'), assign('flip_y', '=', action.vertical ? '1' : '0')];
     case 'set_motion':
       return [assign('hspeed', '=', action.hspeed), assign('vspeed', '=', action.vspeed)];
     case 'grid_move':

@@ -14,6 +14,8 @@ i_hspeed_lo:    .res MAX_INSTANCES
 i_hspeed_hi:    .res MAX_INSTANCES
 i_vspeed_lo:    .res MAX_INSTANCES
 i_vspeed_hi:    .res MAX_INSTANCES
+i_flip_x:       .res MAX_INSTANCES
+i_flip_y:       .res MAX_INSTANCES
 i_image:        .res MAX_INSTANCES
 i_image_timer:  .res MAX_INSTANCES
 i_alarm0:       .res MAX_INSTANCES
@@ -37,22 +39,68 @@ step_index:     .res 1
 
 .segment "CODE"
 
-call_jptr:
-    jmp (jptr)
+; Calls jptr, which is in bank A. Leaves that bank mapped. Keeps X.
+.proc call_banked
+    cmp #FIXED_BANK
+    beq :+
+    jsr map_bank
+:   jmp (jptr)
+.endproc
 
-nothing:
+; Calls script Y and puts the caller's bank back. Keeps X.
+.proc call_script
+    lda prg_bank
+    pha
+    lda script_lo,y
+    sta jptr
+    lda script_hi,y
+    sta jptr+1
+    lda script_bank,y
+    jsr call_banked
+    pla
+    jmp map_bank
+.endproc
+
+; For events, which may run with their own bank in place of the room's. Keeps X.
+.proc tile_solid
+    ldy room_now
+    lda room_bank,y
+    cmp prg_bank
+    bne :+
+    jmp solid_at
+:
+    ldy prg_bank
+    sty t0
+    tay
+    lda t0
+    pha
+    tya
+    jsr map_bank
+    jsr solid_at
+    lda #0
+    rol a
+    sta t0
+    pla
+    jsr map_bank
+    lsr t0
     rts
+.endproc
 
-; Runs the event for instance X from a table of handlers indexed by type. Keeps X.
+; Runs the event for instance X from a table of handlers indexed by type; a high byte of 0 means there is
+; none. The event's bank stays mapped. Keeps X.
 .macro DISPATCH table_lo, table_hi
-    stx self
+    .local none
     ldy i_type,x
+    lda table_hi,y
+    beq none
+    sta jptr+1
     lda table_lo,y
     sta jptr
-    lda table_hi,y
-    sta jptr+1
-    jsr call_jptr
+    stx self
+    lda obj_bank,y
+    jsr call_banked
     ldx self
+none:
 .endmacro
 
 ; Does nothing when every slot is in use. Otherwise uses up arg_source.
@@ -84,6 +132,8 @@ found:
     sta i_hspeed_hi,x
     sta i_vspeed_lo,x
     sta i_vspeed_hi,x
+    sta i_flip_x,x
+    sta i_flip_y,x
     sta i_image,x
     sta i_image_timer,x
     sta i_alarm0,x
@@ -99,7 +149,11 @@ found:
     pha
     lda other
     pha
+    lda prg_bank
+    pha
     DISPATCH evt_create_lo, evt_create_hi
+    pla
+    jsr map_bank
     pla
     sta other
     pla
@@ -390,9 +444,13 @@ found:
     pha
     txa
     pha
+    lda prg_bank
+    pha
     tya
     tax
     DISPATCH evt_interact_lo, evt_interact_hi
+    pla
+    jsr map_bank
     pla
     tax
     pla
@@ -501,7 +559,9 @@ loop_b:
     sta jptr
     lda col_hi,y
     sta jptr+1
-    jsr call_jptr
+    ldy pair_a
+    lda obj_bank,y
+    jsr call_banked
     ldx self
     lda i_type,x
     cmp pair_a

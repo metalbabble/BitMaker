@@ -67,6 +67,7 @@ export function newProject(name: string): Project {
     tilesets: { ts_start: starterTileset() },
     objects: {},
     rooms: { room_start: emptyRoom('ts_start') },
+    scripts: {},
     songs: {},
     sounds: {},
   };
@@ -77,6 +78,7 @@ export const FOLDER_INFO: Record<ResourceFolder, { title: string; one: string; p
   tilesets: { title: 'Tilesets', one: 'tileset', prefix: 'ts_' },
   objects: { title: 'Objects', one: 'object', prefix: 'obj_' },
   rooms: { title: 'Rooms', one: 'room', prefix: 'room_' },
+  scripts: { title: 'Scripts', one: 'script', prefix: 'scr_' },
   songs: { title: 'Music', one: 'song', prefix: 'song_' },
   sounds: { title: 'Sounds', one: 'sound', prefix: 'snd_' },
 };
@@ -110,6 +112,8 @@ export function addResource(p: Project, kind: ResourceFolder, name: string, copy
     }
     case 'rooms':
       return putResource(p, kind, name, emptyRoom(Object.keys(p.tilesets)[0] ?? ''));
+    case 'scripts':
+      return putResource(p, kind, name, { parameters: [], returns: null, code: '' });
     case 'sounds': {
       const blip: Sound = { channel: 'pulse', pitch: Array(12).fill(72), volume: [14, 14, 13, 12, 11, 10, 8, 7, 5, 4, 2, 1], tone: Array(12).fill(2) };
       return putResource(p, kind, name, blip);

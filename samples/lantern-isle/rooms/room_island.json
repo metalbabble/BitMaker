@@ -95,6 +95,11 @@
       "object": "obj_stone",
       "x": 608,
       "y": 512
+    },
+    {
+      "object": "obj_villager",
+      "x": 640,
+      "y": 560
     }
   ]
 }

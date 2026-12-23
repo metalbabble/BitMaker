@@ -8,13 +8,15 @@ export type Path = (number | 'then' | 'else')[];
 
 const REMOVED = { do: 'script', code: '' } as Action;
 
+const elseOf = (a: Action): Action[] | undefined => ('else' in a ? a.else : undefined);
+
 function editList(actions: Action[], path: Path, edit: (list: Action[], index: number) => Action[]): Action[] {
   const [index, branch, ...rest] = path;
   if (typeof index !== 'number') throw new Error('an action path starts with a position');
   if (branch === undefined) return edit(actions, index);
   return actions.map((a, i) => {
     if (i !== index || !('then' in a) || typeof branch === 'number') return a;
-    return { ...a, [branch]: editList(a[branch] ?? [], rest, edit) };
+    return { ...a, [branch]: editList((branch === 'then' ? a.then : elseOf(a)) ?? [], rest, edit) };
   });
 }
 
@@ -46,6 +48,6 @@ export function moveAction(actions: Action[], from: Path, to: Path): Action[] {
   const sweep = (list: Action[]): Action[] =>
     list
       .filter((a) => a !== REMOVED)
-      .map((a) => ('then' in a ? { ...a, then: sweep(a.then), ...(a.else && { else: sweep(a.else) }) } : a));
+      .map((a) => ('then' in a ? { ...a, then: sweep(a.then), ...(elseOf(a) && { else: sweep(elseOf(a)!) }) } : a));
   return sweep(inserted);
 }

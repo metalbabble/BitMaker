@@ -1,6 +1,6 @@
 # Roadmap
 
-**Current milestone: 5.** Update this line when a milestone is finished.
+**Current milestone: 6.** Update this line when a milestone is finished.
 
 ## 1. Thin slice (done)
 
@@ -26,13 +26,13 @@ Samples: Sky Hop (platformer) and Lantern Isle (overworld).
 See [specs/audio.md](specs/audio.md): FamiStudio songs, a sound effect editor, sound in Play, and music in
 all three samples. CI runs on Gitea.
 
-## 5. RPG and polish
+## 5. RPG and polish (done)
 
-Done, see [specs/text-and-saves.md](specs/text-and-saves.md): messages and questions, status display, battery
+See [specs/text-and-saves.md](specs/text-and-saves.md): messages and questions, status display, battery
 saves, and characters that can be talked to and block a grid step. Lantern Isle is now a small RPG.
 
-To do: `random`, loops, `/` and `%`, local variables, user scripts, `fixed * fixed`, sprite flipping, and object
-code in several banks.
+Also random numbers, loops, division, local variables and scripts ([specs/script-language.md](specs/script-language.md)),
+mirrored sprites, and object code in any bank ([specs/nes-runtime.md](specs/nes-runtime.md#code-in-banks)).
 
 ## 6. Release
 

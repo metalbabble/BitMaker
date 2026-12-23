@@ -9,21 +9,36 @@ MMC1 (mapper 1), 128 KB PRG ROM, 8 KB CHR RAM, 8 KB PRG RAM. See decision 4 in
 
 | Bank | Address | Holds |
 |---|---|---|
-| 0 | $8000 | Tile graphics, used only at boot, rooms and messages |
-| 1-5 | $8000 | Rooms and messages. **Planned:** object code |
+| 0 | $8000 | Tile graphics, used only at boot, rooms, messages and object code |
+| 1-5 | $8000 | Rooms, messages and object code |
 | 6 | $8000 | The sound engine, songs and effects, or rooms in a game without sound |
-| 7 | $C000, always mapped | Runtime, event code, tables |
+| 7 | $C000, always mapped | Runtime, tables, scripts and object code |
 
 MMC1 may start with any bank at $C000, so every bank ends with a 16-byte stub that resets the
-mapper. The current room's bank stays at $8000 while the room runs, because wall checks
-and scrolling read the map. NMI maps the sound bank and then restores `prg_bank`. The main loop must set
+mapper. The current room's bank is at $8000 while the engine runs, because wall checks
+and scrolling read the map; event code may have its own bank there instead. NMI maps the sound bank and then restores `prg_bank`. The main loop must set
 `prg_bank` first and switch with `MAIN_MMC1_WRITE`, or NMI could cut in halfway; see [audio.md](audio.md).
+
+## Code in banks
+
+Each script, and all events of each object, is one piece of code in its own segment (`SCRIPT0`, `OBJ1`...).
+Only the linker knows sizes, so `toolchain.ts` links twice: once to measure the pieces, then with each in the bank
+that `place.ts` chose. Bank 7 fills up first, scripts before objects, because calls there need no switch.
+The rest goes where rooms left space. A piece must fit in one bank: `too-much-code`.
+
+- `call_banked` maps an event's bank and calls it. `obj_bank` and `script_bank` say where code is.
+- Event code may only use the runtime (bank 7), its own bank and RAM. A routine that events call and that reads
+  the map must map the room first and put the caller's bank back, as `tile_solid` and `message` do. The engine
+  itself calls `solid_at`.
+- The main loop calls `map_room` after running events. `instance_create`, `interact` and `call_script` put
+  the caller's bank back.
+- A 0 in the high byte of an event table means there is no such event.
 
 ## RAM
 
 | Address | Use |
 |---|---|
-| $0000-$00FF | Zero page: expression registers, `self`, `other`, controller, pointers |
+| $0000-$00FF | Zero page: expression registers, 16 local variables, `self`, `other`, controller, pointers |
 | $0100-$01FF | Stack |
 | $0200-$02FF | Sprite (OAM) buffer |
 | $0300-$07FF | Instance slots, then globals (up to 256 bytes) |
@@ -40,6 +55,9 @@ bytes for the object's own variables.
 
 - X is always the current slot (`self`). Runtime routines called from event code keep it.
 - `acc` and `tmp` are 16-bit scratch registers. A and Y are free.
+- Local variables are words at `locals`, numbered from 0. Everything shares them, so a call to a script,
+  `instance_create` or `interact` first pushes the ones in use, and pulls them back afterwards. Arguments
+  arrive in locals 0 and up; results in `acc`.
 - `other` is only meaningful in collision events; reach it with `ldy other`.
 - Long branches use the `jeq`/`jne` macros, because event bodies can be any size.
 

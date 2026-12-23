@@ -66,6 +66,9 @@ row_blocks:     .byte 0, 3, 3, 6
     pha
     lda other
     pha
+    lda prg_bank
+    pha
+    jsr map_room
     lda #0
     sta vram_end                ; last frame's writes are done
     sta vram_buf
@@ -134,6 +137,8 @@ restore:
     sta box_open
     sta pad_pressed             ; the press that closed the box is used up
     sta pad_released
+    pla
+    jsr map_bank
     pla
     sta other
     pla

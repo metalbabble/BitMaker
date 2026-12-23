@@ -305,6 +305,26 @@ async function talkAndSave() {
     await page.getByText('None. Your game is ready to play.').waitFor();
     await shot(page, 'question');
 
+    // A script of our own, called from an action
+    await button(page, 'Add script').click();
+    await rename(page, 'script', 'scr_twice');
+    await button(page, 'Add parameter').click();
+    await page.getByLabel('Parameter name').fill('amount');
+    await page.getByLabel('Parameter name').press('Enter');
+    await page.getByLabel('Code', { exact: true }).fill('return amount * 2;');
+    await page.locator('.script-editor .problem-text', { hasText: 'set to give no result' }).waitFor();
+    await page.getByLabel('Result').selectOption('int');
+    await page.getByText('None. Your game is ready to play.').waitFor();
+    await shot(page, 'script');
+    await page.locator('.tree-item', { hasText: 'obj_cave' }).click();
+    await button(page, 'Repeat').click();
+    await button(page, 'Call script').dragTo(page.getByTestId('drop-actions[1].then[0]'));
+    const called = page.getByTestId('action-actions[1].then[0]');
+    await called.getByLabel('Script', { exact: true }).selectOption('scr_twice');
+    await called.getByLabel('amount').fill('scr_twice(random(6) + 1)');
+    await page.getByText('None. Your game is ready to play.').waitFor();
+    await shot(page, 'call-script');
+
     // Save at the stone, and find the save again after closing the window
     const press = async (key: string, wait: number) => {
       await page.keyboard.down(key);
@@ -341,6 +361,27 @@ async function talkAndSave() {
     await stop();
     assert.equal((await play()).hash, first.hash, 'the save stays erased');
     await stop();
+
+    // Every limit shows without scrolling, wrapping or touching its number, even in the smallest window
+    const resize = (size: [number, number] | null) =>
+      app.evaluate(({ BrowserWindow }, s) => {
+        const window = BrowserWindow.getAllWindows()[0]!;
+        const before = window.getSize() as [number, number];
+        window.setSize(...(s ?? (window.getMinimumSize() as [number, number])));
+        return before;
+      }, size);
+    const cramped = () =>
+      page.locator('.meters').evaluate((meters) => {
+        const wrong = [...meters.children].filter((m) => m.scrollWidth > m.clientWidth || m.clientHeight > 26).map((m) => m.textContent);
+        if (meters.scrollHeight > meters.clientHeight) wrong.push('the list scrolls');
+        return meters.children.length === 8 ? wrong : ['expected 8 limits'];
+      });
+    assert.deepEqual(await cramped(), []);
+    const size = await resize(null);
+    await page.waitForFunction((width) => innerWidth < width, size[0]);
+    assert.deepEqual(await cramped(), []);
+    await shot(page, 'smallest');
+    await resize(size);
     assert.deepEqual(problems, [], 'the app logged problems');
   } catch (e) {
     await shot(page, 'failure-talk');

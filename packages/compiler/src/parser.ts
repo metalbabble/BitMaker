@@ -16,7 +16,7 @@ interface Token {
   pos: Pos;
 }
 
-const TOKEN = /(\s+|\/\/[^\n]*)|(\d+(?:\.\d+)?)|([A-Za-z_][A-Za-z0-9_]*)|("(?:[^"\\\n]|\\[n"\\])*")|(&&|\|\||==|!=|<=|>=|\+=|-=|[-+*<>=!(){};,.])/y;
+const TOKEN = /(\s+|\/\/[^\n]*)|(\d+(?:\.\d+)?)|([A-Za-z_][A-Za-z0-9_]*)|("(?:[^"\\\n]|\\[n"\\])*")|(&&|\|\||==|!=|<=|>=|\+=|-=|[-+*/%<>=!(){};,.])/y;
 
 function tokenize(source: string): Token[] {
   const tokens: Token[] = [];
@@ -45,7 +45,7 @@ function tokenize(source: string): Token[] {
 }
 
 /** Binary operators by precedence, loosest first. */
-const LEVELS: BinaryOp[][] = [['||'], ['&&'], ['==', '!='], ['<', '<=', '>', '>='], ['+', '-'], ['*']];
+const LEVELS: BinaryOp[][] = [['||'], ['&&'], ['==', '!='], ['<', '<=', '>', '>='], ['+', '-'], ['*', '/', '%']];
 
 class Parser {
   private readonly tokens: Token[];
@@ -114,17 +114,59 @@ class Parser {
       if (this.accept('else')) otherwise = this.is('if') ? [this.statement()] : this.block();
       return { kind: 'if', condition, then, else: otherwise, pos };
     }
-    const target = this.primary();
-    if (target.kind === 'call') {
-      this.expect(';');
-      return { kind: 'call', call: target, pos };
+    if (this.is('{')) return { kind: 'block', body: this.block(), pos };
+    if (this.accept('while')) {
+      this.expect('(');
+      const condition = this.expression();
+      this.expect(')');
+      return { kind: 'while', condition, body: this.block(), step: [], pos };
     }
+    if (this.accept('repeat')) {
+      this.expect('(');
+      const times = this.expression();
+      this.expect(')');
+      return { kind: 'repeat', times, body: this.block(), pos };
+    }
+    if (this.accept('for')) {
+      this.expect('(');
+      const start = this.simple();
+      this.expect(';');
+      const condition = this.expression();
+      this.expect(';');
+      const step = this.simple();
+      this.expect(')');
+      return { kind: 'block', body: [start, { kind: 'while', condition, body: this.block(), step: [step], pos }], pos };
+    }
+    for (const kind of ['break', 'continue'] as const) {
+      if (this.accept(kind)) {
+        this.expect(';');
+        return { kind, pos };
+      }
+    }
+    if (this.accept('return')) {
+      const value = this.is(';') ? null : this.expression();
+      this.expect(';');
+      return { kind: 'return', value, pos };
+    }
+    const simple = this.simple();
+    this.expect(';');
+    return simple;
+  }
+
+  /** The statements that also fit in the head of a `for`. */
+  private simple(): Stmt {
+    const { pos } = this.token;
+    if (this.accept('var')) {
+      const name = this.identifier();
+      this.expect('=');
+      return { kind: 'var', name: name.text, value: this.expression(), pos: name.pos };
+    }
+    const target = this.primary();
+    if (target.kind === 'call') return { kind: 'call', call: target, pos };
     if (target.kind !== 'name') throw new ScriptError('expected a statement', pos);
     for (const op of ['=', '+=', '-='] as const) {
       if (this.accept(op)) {
-        const value = this.expression();
-        this.expect(';');
-        return { kind: 'assign', target, op, value, pos };
+        return { kind: 'assign', target, op, value: this.expression(), pos };
       }
     }
     throw new ScriptError(`expected '=', '+=' or '-=' but found '${this.token.text}'`, this.token.pos);

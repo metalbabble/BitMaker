@@ -38,6 +38,7 @@ export function project(overrides: Partial<Project> = {}): Project {
     },
     objects: {},
     rooms: { room_a: room([]) },
+    scripts: {},
     songs: {},
     sounds: {},
     ...overrides,

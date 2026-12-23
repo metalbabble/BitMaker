@@ -16,6 +16,7 @@ and shows how much of each NES limit is used. ROM bank sizes appear there after 
 | Tileset | The same pixel tools on 16x16 blocks; palette and solid per block |
 | Palettes | The NES colours, and what uses each palette |
 | Object | Sprite, tile collision, blocking grid steps, variables, events, and nested actions placed by click or drag |
+| Script | Parameters, result and code, with problems below it |
 | Song | Import from FamiStudio, listen, replace with a new export |
 | Sound | Presets; draw pitch, volume and tone per frame; listen |
 | Room | Paint, fill and box for blocks; place and move instances with snapping; crowded scanlines striped; camera, followed object, size and zoom |

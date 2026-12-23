@@ -10,6 +10,7 @@ sprites/<name>.json
 tilesets/<name>.json
 objects/<name>.json
 rooms/<name>.json
+scripts/<name>.json
 songs/<name>.json
 sounds/<name>.json
 build/                output; not part of the project
@@ -61,6 +62,11 @@ instances cannot `grid_move` onto it; off if left out), `variables` and
 `tileset`, `camera` (`fixed`, `horizontal`, `vertical` or `grid`), `follow` (the object a moving camera
 keeps in view, or null), `width` and `height` in blocks, `tiles` (rows of block numbers) and
 `instances` (`object`, `x`, `y` in pixels). Sizes for each camera are in [scrolling.md](scrolling.md).
+
+## Scripts
+
+`parameters` (up to 8, each with `name` and `type`, `int` or `fixed`), `returns` (`int`, `fixed` or null) and
+`code`. See [script-language.md](script-language.md#scripts).
 
 ## Songs and sounds
 

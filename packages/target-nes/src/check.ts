@@ -37,5 +37,5 @@ export function checkForNes(project: Project) {
     budgets.push({ id: 'sound', label: 'Music and sounds', used: soundBytes(project), limit: NES.bankBytes - NES.soundEngineBytes, unit: 'bytes' });
   }
   const sound = hasSound(project) ? soundFeatures(project) : null;
-  return { sound, features: [...used.features], asm: code && !hasErrors(diagnostics) ? code.asm : null, diagnostics, budgets };
+  return { sound, features: [...used.features], units: code?.units ?? [], asm: code && !hasErrors(diagnostics) ? code.asm : null, diagnostics, budgets };
 }

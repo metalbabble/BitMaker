@@ -22,7 +22,8 @@ function add(project: Project, kind: ResourceFolder): void {
 }
 
 function Icon({ project, kind, name }: { project: Project; kind: ResourceFolder; name: string }) {
-  if (kind === 'songs' || kind === 'sounds') return <span className="tree-glyph" aria-hidden="true">{kind === 'songs' ? '♫' : '♪'}</span>;
+  const glyph = { songs: '♫', sounds: '♪', scripts: 'ƒ' }[kind as string];
+  if (glyph) return <span className="tree-glyph" aria-hidden="true">{glyph}</span>;
   if (kind === 'sprites') return <SpriteThumb project={project} name={name} />;
   if (kind === 'objects') return <SpriteThumb project={project} name={project.objects[name]!.sprite} />;
   const room = kind === 'rooms' ? project.rooms[name]! : null;

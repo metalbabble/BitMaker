@@ -7,6 +7,7 @@ import { execFile } from 'node:child_process';
 import { access, mkdtemp, readdir, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import type { Project } from '@bitmaker/format';
 import { loadProject } from '@bitmaker/format/node';
 import { buildNesRom } from '@bitmaker/target-nes/node';
 
@@ -44,17 +45,29 @@ emu.addEventCallback(function()
 end, emu.eventType.endFrame)
 `;
 
-async function check(sample: string, work: string): Promise<string | null> {
+/** Adds code that never runs to every object and script, so that they are spread over many banks. */
+function bulky(project: Project): Project {
+  const p = structuredClone(project);
+  const code = (times: number) => `if (x == -32768) { ${'y = x;'.repeat(times)} }`;
+  for (const o of Object.values(p.objects)) for (const e of o.events) e.actions.push({ do: 'script', code: code(Math.ceil(350 / o.events.length)) });
+  for (const s of Object.values(p.scripts)) s.code = `${code(350)}\n${s.code}`;
+  return p;
+}
+
+async function check(sample: string, work: string, change = (p: Project) => p): Promise<string | null> {
   const { project } = await loadProject(join(samples, sample));
-  const dir = join(work, sample);
-  const { output } = await buildNesRom(project!, dir);
+  const name = `${sample}${change === bulky ? ', code in many banks' : ''}`;
+  const dir = join(work, name.replaceAll(/\W+/g, '-'));
+  const { output, budgets, diagnostics } = await buildNesRom(change(project!), dir);
+  if (!output) throw new Error(`${name}: ${diagnostics.map((d) => d.message).join('; ')}`);
+  if (change === bulky && budgets.find((b) => b.id === 'prg-code')!.used < 30_000) throw new Error(`${name}: too little code to test anything`);
   await writeFile(join(dir, 'check.lua'), script(output!.symbols['frame_count']!));
   const code = await new Promise<number | null>((resolve) => {
     const child = execFile(mesen, ['--testrunner', join(dir, 'game.nes'), join(dir, 'check.lua')], { timeout: 40_000 });
     child.on('exit', resolve);
   });
   const failure = code === null ? 'did not finish' : (FAILURES[code] ?? (code > 20 ? `exited with ${code}` : null));
-  console.log(`${sample}: ${failure ?? `ok, video writes end ${code} of 20 lines into vertical blank`}`);
+  console.log(`${name}: ${failure ?? `ok, video writes end ${code} of 20 lines into vertical blank`}`);
   return failure;
 }
 
@@ -65,7 +78,7 @@ await access(mesen).catch(() => {
 const work = await mkdtemp(join(tmpdir(), 'bitmaker-mesen-'));
 try {
   const names = (await readdir(samples)).filter((n) => !n.startsWith('.'));
-  const results = await Promise.all(names.map((n) => check(n, work)));
+  const results = await Promise.all([...names.map((n) => check(n, work)), check('sky-hop', work, bulky), check('lantern-isle', work, bulky)]);
   if (results.some((r) => r !== null)) process.exitCode = 1;
 } finally {
   await rm(work, { recursive: true, force: true });

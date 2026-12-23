@@ -38,6 +38,7 @@ BANK_STUB "STUB7"
 .segment "ZEROPAGE"
 acc:            .res 2
 tmp:            .res 2
+locals:         .res MAX_LOCALS * 2
 self:           .res 1
 other:          .res 1
 pad:            .res 1
@@ -125,8 +126,10 @@ first_frame:
     jsr read_pad
     jsr run_alarms
     jsr run_step
+    jsr map_room                ; events may have left another bank in place
     jsr run_motion
     jsr run_collisions
+    jsr map_room
     jsr run_animation
     jsr run_camera
     jsr stream_instances
@@ -185,6 +188,21 @@ nmi:
 irq:
     rti
 
+; NMI puts prg_bank back after playing sound, so it must change before the mapper does.
+.proc map_bank
+    cmp prg_bank
+    beq :+
+    sta prg_bank
+    MAIN_MMC1_WRITE $e000
+:   rts
+.endproc
+
+.proc map_room
+    ldy room_now
+    lda room_bank,y
+    jmp map_bank
+.endproc
+
 ; Rooms often ask for the song that is already playing, so that must not restart it.
 music_play:
     cmp song_current
@@ -240,7 +258,11 @@ read_pad:
     eor #$ff
     and pad_previous
     sta pad_released
+.ifdef MATH
+    jmp random_stir
+.else
     rts
+.endif
 
 .segment "OAM"
 .global oam

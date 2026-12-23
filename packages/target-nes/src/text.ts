@@ -1,7 +1,7 @@
 /** Which text a game uses, and how messages are laid out and stored. See docs/specs/text-and-saves.md. */
-import { parseText } from '@bitmaker/compiler';
+import { parseText, walkProgram } from '@bitmaker/compiler';
 import type { VariableType } from '@bitmaker/format';
-import type { IrCondition, IrStmt, IrText, Program, Ref } from '@bitmaker/compiler';
+import type { IrText, Program, Ref } from '@bitmaker/compiler';
 import { CHOSEN, GLYPHS, MORE } from './font.ts';
 
 export const MESSAGE = { columns: 24, lines: 3 } as const;
@@ -12,7 +12,7 @@ const CODES = { end: 0, line: 1, page: 2, number: 3, firstGlyph: 4 } as const;
 const DIGITS = GLYPHS.slice(0, 11);
 
 /** Parts of the engine that only games which need them contain. Each defines a symbol for the assembler. */
-export const FEATURES = ['MESSAGES', 'STATUS', 'SAVES'] as const;
+export const FEATURES = ['MESSAGES', 'STATUS', 'SAVES', 'MATH'] as const;
 export type Feature = (typeof FEATURES)[number];
 
 export interface Usage {
@@ -32,35 +32,24 @@ export function findUsage(program: Program): Usage {
     for (const c of ` ${MORE}${extra}`) used.message.add(c);
     for (const part of text) for (const c of typeof part === 'string' ? part : DIGITS) if (c !== '\n') used.message.add(c);
   };
-  const condition = (c: IrCondition): void => {
-    switch (c.kind) {
-      case 'not':
-        return condition(c.operand);
-      case 'and':
-      case 'or':
-        condition(c.left);
-        return condition(c.right);
-      case 'ask':
-        return message(c.text, CHOSEN + CHOICE);
-      case 'save_exists':
-        used.features.add('SAVES');
-    }
-  };
-  const block = (body: IrStmt[]): void => {
-    for (const s of body) {
-      if (s.kind === 'if') {
-        condition(s.condition);
-        block(s.then);
-        block(s.else);
-      } else if (s.kind === 'message') message(s.text, '');
+  walkProgram(program, {
+    statement(s) {
+      if (s.kind === 'message') message(s.text, '');
       else if (s.kind === 'draw_text' || s.kind === 'draw_number' || s.kind === 'draw_sprite') {
         used.features.add('STATUS');
         const text = s.kind === 'draw_text' ? s.text : s.kind === 'draw_number' ? DIGITS : '';
         for (const c of text) if (c !== ' ' && c !== '\n') used.status.add(c);
       } else if (s.kind === 'save' || s.kind === 'load') used.features.add('SAVES');
-    }
-  };
-  for (const o of program.objects) [o.create, o.step, ...o.alarms, o.interact, ...o.collisions.map((c) => c.body)].forEach(block);
+    },
+    condition(c) {
+      if (c.kind === 'ask') message(c.text, CHOSEN + CHOICE);
+      else if (c.kind === 'save_exists') used.features.add('SAVES');
+    },
+    expression(e) {
+      const both = e.kind === 'binary' && e.op === '*' && e.left.type === 'fixed' && e.right.type === 'fixed';
+      if (both || e.kind === 'random' || (e.kind === 'binary' && (e.op === '/' || e.op === '%'))) used.features.add('MATH');
+    },
+  });
   return used;
 }
 

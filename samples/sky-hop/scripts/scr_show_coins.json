@@ -1,0 +1,5 @@
+{
+  "parameters": [],
+  "returns": null,
+  "code": "draw_sprite(16, 16, spr_coin, 0);\ndraw_number(26, 16, global.coins);"
+}

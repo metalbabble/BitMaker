@@ -4,7 +4,7 @@ export interface Pos {
   column: number;
 }
 
-export type BinaryOp = '+' | '-' | '*' | '==' | '!=' | '<' | '<=' | '>' | '>=' | '&&' | '||';
+export type BinaryOp = '+' | '-' | '*' | '/' | '%' | '==' | '!=' | '<' | '<=' | '>' | '>=' | '&&' | '||';
 
 export type Expr =
   | { kind: 'number'; value: number; fixed: boolean; pos: Pos }
@@ -25,5 +25,13 @@ export interface CallExpr {
 
 export type Stmt =
   | { kind: 'assign'; target: Extract<Expr, { kind: 'name' }>; op: '=' | '+=' | '-='; value: Expr; pos: Pos }
+  /** A local variable, known until the end of the block it is in. */
+  | { kind: 'var'; name: string; value: Expr; pos: Pos }
+  | { kind: 'block'; body: Stmt[]; pos: Pos }
   | { kind: 'if'; condition: Expr; then: Stmt[]; else: Stmt[]; pos: Pos }
+  /** `step` runs after the body each time, also after `continue`. */
+  | { kind: 'while'; condition: Expr; body: Stmt[]; step: Stmt[]; pos: Pos }
+  | { kind: 'repeat'; times: Expr; body: Stmt[]; pos: Pos }
+  | { kind: 'break' | 'continue'; pos: Pos }
+  | { kind: 'return'; value: Expr | null; pos: Pos }
   | { kind: 'call'; call: CallExpr; pos: Pos };

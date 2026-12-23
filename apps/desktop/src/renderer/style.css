@@ -170,7 +170,7 @@ button[aria-pressed='true'] {
 .workspace {
   height: 100%;
   display: grid;
-  grid-template: 44px minmax(0, 1fr) 148px / 210px minmax(0, 1fr);
+  grid-template: 44px minmax(0, 1fr) 156px / 210px minmax(0, 1fr);
   grid-template-areas: 'bar bar' 'tree main' 'tree status';
 }
 .toolbar {
@@ -681,7 +681,7 @@ button[aria-pressed='true'] {
 .status {
   grid-area: status;
   display: grid;
-  grid-template-columns: minmax(0, 1fr) 400px;
+  grid-template-columns: minmax(0, 1fr) 500px;
   background: var(--panel);
   border-top: 1px solid var(--line);
   min-width: 0;
@@ -735,7 +735,9 @@ button[aria-pressed='true'] {
 .meter {
   display: grid;
   grid-template-columns: 1fr auto;
+  column-gap: 8px;
   font-size: 12px;
+  white-space: nowrap;
 }
 .bar {
   grid-column: 1 / 3;

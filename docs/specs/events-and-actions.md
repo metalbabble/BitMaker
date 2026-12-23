@@ -46,7 +46,10 @@ step in the frame it was created.
 |---|---|
 | `set_variable` | `variable = value;` or `+=` when `relative` |
 | `if` | `if (condition) { ... } else { ... }` |
-| `script` | The code itself |
+| `repeat` | `repeat (times) { ... }` |
+| `script` | `{ ... }` around the code itself |
+| `call_script` | `scr_name(arguments);` |
+| `set_flip` | `flip_x = 1; flip_y = 0;` |
 | `set_motion` | `hspeed = ...; vspeed = ...;` |
 | `grid_move` | `grid_move(dir_left, 1);` |
 | `play_music` | `music_play(song_level);` |

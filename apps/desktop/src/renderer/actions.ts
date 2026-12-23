@@ -1,7 +1,7 @@
 /** How each action looks in the editor. The form is generated from `fields`. */
 import type { Action, Project } from '@bitmaker/format';
 
-export type FieldKind = 'expression' | 'condition' | 'variable' | 'code' | 'object' | 'room' | 'song' | 'sound' | 'sprite' | 'text' | 'message' | 'flag' | 'alarm' | 'target' | 'direction' | 'speed';
+export type FieldKind = 'expression' | 'condition' | 'variable' | 'code' | 'object' | 'room' | 'song' | 'sound' | 'sprite' | 'text' | 'message' | 'script' | 'flag' | 'alarm' | 'target' | 'direction' | 'speed';
 
 export interface ActionInfo<A extends Action = Action> {
   title: string;
@@ -69,6 +69,30 @@ export const ACTIONS: { [K in Action['do']]: ActionInfo<Extract<Action, { do: K 
     group: 'Logic',
     create: () => ({ do: 'if', condition: 'x > 0', then: [] }),
     fields: [{ key: 'condition', label: 'Condition', kind: 'condition' }],
+  },
+  repeat: {
+    title: 'Repeat',
+    hint: 'Runs the actions inside several times, all in the same frame.',
+    group: 'Logic',
+    create: () => ({ do: 'repeat', times: '3', then: [] }),
+    fields: [{ key: 'times', label: 'Times', kind: 'expression' }],
+  },
+  call_script: {
+    title: 'Call script',
+    hint: 'Runs one of the project’s scripts, which several objects can share.',
+    group: 'Logic',
+    create: (p) => ({ do: 'call_script', script: first(p.scripts), args: (Object.values(p.scripts)[0]?.parameters ?? []).map(() => '0') }),
+    fields: [{ key: 'script', label: 'Script', kind: 'script' }],
+  },
+  set_flip: {
+    title: 'Flip sprite',
+    hint: 'Mirrors the sprite, or turns it back when neither is ticked. Draw one direction and flip it for the other.',
+    group: 'Motion',
+    create: () => ({ do: 'set_flip', horizontal: true }),
+    fields: [
+      { key: 'horizontal', label: 'Left to right', kind: 'flag' },
+      { key: 'vertical', label: 'Upside down', kind: 'flag' },
+    ],
   },
   set_alarm: {
     title: 'Set alarm',

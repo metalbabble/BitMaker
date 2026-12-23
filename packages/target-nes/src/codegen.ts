@@ -4,11 +4,13 @@
  * Conventions in event code (docs/specs/nes-runtime.md): X always holds `self`, 16-bit results
  * go in `acc`, `tmp` is the second operand, and A and Y are free.
  */
-import type { IrCondition, IrExpr, IrStmt, IrText, Program, Ref } from '@bitmaker/compiler';
+import { walkExpression } from '@bitmaker/compiler';
+import type { IrCall, IrCondition, IrExpr, IrStmt, IrText, Program, Ref } from '@bitmaker/compiler';
 import type { Button, Camera, Diagnostic, Direction, Project, Variable, VariableType } from '@bitmaker/format';
 import { CHOSEN, GLYPHS, MORE } from './font.ts';
 import { encodePalettes, type Graphics } from './graphics.ts';
 import { NES } from './limits.ts';
+import type { CodeUnit } from './place.ts';
 import { saveSignature } from './saves.ts';
 import { effectNumbers, encodeSounds, hasSound, SOUND_CHANNELS } from './sound.ts';
 import { encodeGlyphs, encodeMessage, type Usage } from './text.ts';
@@ -50,9 +52,10 @@ function layOut(variables: Variable[]): { offsets: Record<string, number>; size:
 class EventWriter {
   private readonly lines: string[];
   private readonly layout: Layout;
-  private readonly numbers: Record<'objects' | 'rooms' | 'songs' | 'sounds' | 'sprites', Map<string, number>>;
+  private readonly numbers: Record<'objects' | 'rooms' | 'scripts' | 'songs' | 'sounds' | 'sprites', Map<string, number>>;
   private readonly project: Project;
   private labels = 0;
+  private readonly loops: { next: string; end: string }[] = [];
   /** Encoded text, each once. Messages go in the room banks and labels beside the code. */
   readonly messages = new Map<string, (string | number)[]>();
   readonly drawn = new Map<string, (string | number)[]>();
@@ -64,9 +67,11 @@ class EventWriter {
     this.numbers = numbers;
   }
 
-  routine(label: string, body: IrStmt[]): void {
+  /** `result` is for scripts that return a value: reaching the end returns 0. */
+  routine(label: string, body: IrStmt[], result = false): void {
     this.lines.push(`${label}:`);
     this.block(body);
+    if (result) this.emit('lda #0', 'sta acc', 'sta acc+1');
     this.emit('rts');
   }
 
@@ -120,9 +125,47 @@ class EventWriter {
         }
         break;
       }
+      case 'while': {
+        const [top, next, end] = [this.label(), this.label(), this.label()];
+        this.lines.push(`${top}:`);
+        this.jump(s.condition, end, false);
+        this.loop(s.body, next, end);
+        this.block(s.step);
+        this.emit(`jmp ${top}`);
+        this.lines.push(`${end}:`);
+        break;
+      }
+      case 'repeat': {
+        const [next, end, low] = [this.label(), this.label(), this.label()];
+        const counter = this.local(s.counter);
+        this.toAcc(s.times);
+        this.emit('lda acc', `sta ${counter.lo}`, 'lda acc+1', `sta ${counter.hi}`, `jmi ${end}`);
+        const top = this.label();
+        this.lines.push(`${top}:`);
+        this.emit(`lda ${counter.lo}`, `bne ${low}`, `lda ${counter.hi}`, `jeq ${end}`, `dec ${counter.hi}`);
+        this.lines.push(`${low}:`);
+        this.emit(`dec ${counter.lo}`);
+        this.loop(s.body, next, end);
+        this.emit(`jmp ${top}`);
+        this.lines.push(`${end}:`);
+        break;
+      }
+      case 'break':
+        this.emit(`jmp ${this.loops.at(-1)!.end}`);
+        break;
+      case 'continue':
+        this.emit(`jmp ${this.loops.at(-1)!.next}`);
+        break;
+      case 'return':
+        if (s.value) this.toAcc(s.value);
+        this.emit('rts');
+        break;
+      case 'call':
+        this.call(s);
+        break;
       case 'create':
-        this.position(s.x, s.y);
-        this.emit(`lda #${this.numbers.objects.get(s.object)}`, 'sta arg_type', 'jsr instance_create');
+        this.operands([s.x, 'px'], [s.y, 'py']);
+        this.keeping(s.keep, () => this.emit(`lda #${this.numbers.objects.get(s.object)}`, 'sta arg_type', 'jsr instance_create'));
         break;
       case 'grid_move':
         this.emit(`ldy #${DIRECTION_ROWS[s.direction] + Math.log2(s.speed)}`, 'jsr grid_move');
@@ -152,22 +195,20 @@ class EventWriter {
         break;
       case 'draw_text': {
         const label = this.textLabel(this.drawn, 'drawn', [...encodeGlyphs(s.text.replaceAll('\n', ' ')), 0]);
-        this.position(s.x, s.y);
+        this.operands([s.x, 'px'], [s.y, 'py']);
         this.emit(`lda #<${label}`, 'sta text_ptr', `lda #>${label}`, 'sta text_ptr+1', 'jsr draw_text');
         break;
       }
       case 'draw_number':
-        this.position(s.x, s.y);
-        this.toAcc(s.value);
+        this.operands([s.x, 'px'], [s.y, 'py'], [s.value, 'acc']);
         this.emit('jsr draw_number');
         break;
       case 'draw_sprite':
-        this.position(s.x, s.y);
-        this.toAcc(s.image);
+        this.operands([s.x, 'px'], [s.y, 'py'], [s.image, 'acc']);
         this.emit(`ldy #${this.numbers.sprites.get(s.sprite)}`, 'jsr draw_sprite');
         break;
       case 'interact':
-        this.emit('jsr interact');
+        this.keeping(s.keep, () => this.emit('jsr interact'));
         break;
       case 'save':
         this.emit('jsr game_save');
@@ -176,6 +217,42 @@ class EventWriter {
         this.emit('jsr game_load');
         break;
     }
+  }
+
+  private loop(body: IrStmt[], next: string, end: string): void {
+    this.loops.push({ next, end });
+    this.block(body);
+    this.loops.pop();
+    this.lines.push(`${next}:`);
+  }
+
+  private local(index: number): Operand {
+    return { setup: [], lo: `locals+${index * 2}`, hi: `locals+${index * 2 + 1}` };
+  }
+
+  /** Runs code that may use the local variables for something else, and puts the first `count` back. */
+  private keeping(count: number, code: () => void): void {
+    const bytes = Array.from({ length: count * 2 }, (_, i) => `locals+${i}`);
+    for (const b of bytes) this.emit(`lda ${b}`, 'pha');
+    code();
+    for (const b of bytes.reverse()) this.emit('pla', `sta ${b}`);
+  }
+
+  /** Leaves the result in acc. */
+  private call({ script, args, keep }: IrCall): void {
+    this.keeping(keep, () => {
+      // Arguments can use the caller's locals, so all are worked out before any is stored.
+      args.forEach((arg, i) => {
+        this.toAcc(arg);
+        if (i < args.length - 1) this.emit('lda acc', 'pha', 'lda acc+1', 'pha');
+      });
+      args.forEach((_, i) => {
+        const to = this.local(args.length - 1 - i);
+        if (i === 0) this.emit('lda acc', `sta ${to.lo}`, 'lda acc+1', `sta ${to.hi}`);
+        else this.emit('pla', `sta ${to.hi}`, 'pla', `sta ${to.lo}`);
+      });
+      this.emit(`ldy #${this.numbers.scripts.get(script)}`, 'jsr call_script');
+    });
   }
 
   private textLabel(list: Map<string, (string | number)[]>, prefix: string, bytes: (string | number)[]): string {
@@ -194,20 +271,27 @@ class EventWriter {
     this.emit(asking ? 'jsr message_ask' : 'jsr message_show');
   }
 
-  private position(x: IrExpr, y: IrExpr): void {
-    for (const [value, register] of [[x, 'px'], [y, 'py']] as const) {
+  /** Works out values and leaves each in its register. Put acc last. */
+  private operands(...list: [value: IrExpr, register: string][]): void {
+    // A script may use the registers itself, so the values before a call wait on the stack.
+    const lastCall = list.findLastIndex(([value]) => callsScript(value));
+    list.forEach(([value, register], i) => {
       const from = this.load(value);
-      this.emit(...from.setup, `lda ${from.lo}`, `sta ${register}`, `lda ${from.hi}`, `sta ${register}+1`);
-    }
+      if (i < lastCall) this.emit(...from.setup, `lda ${from.lo}`, 'pha', `lda ${from.hi}`, 'pha');
+      else if (from.lo !== register) this.emit(...from.setup, `lda ${from.lo}`, `sta ${register}`, `lda ${from.hi}`, `sta ${register}+1`);
+    });
+    for (const [, register] of list.slice(0, Math.max(0, lastCall)).reverse()) this.emit('pla', `sta ${register}+1`, 'pla', `sta ${register}`);
   }
 
   private address(ref: Ref): Operand {
     if (ref.scope === 'global') return { setup: [], lo: `g_${ref.name}`, hi: `g_${ref.name}+1` };
+    if (ref.scope === 'local') return this.local(ref.index);
     if (ref.scope === 'camera') return { setup: [], lo: `cam_${ref.name}`, hi: `cam_${ref.name}+1` };
     const setup = ref.scope === 'other' ? ['ldy other'] : [];
     const index = ref.scope === 'other' ? 'y' : 'x';
     if (ref.builtin) {
-      if (ref.name === 'image_index') return { setup, lo: `i_image,${index}`, hi: '#0' };
+      const byte = { image_index: 'i_image', flip_x: 'i_flip_x', flip_y: 'i_flip_y' }[ref.name as string];
+      if (byte) return { setup, lo: `${byte},${index}`, hi: '#0' };
       return { setup, lo: `i_${ref.name}_lo,${index}`, hi: `i_${ref.name}_hi,${index}` };
     }
     const offset = this.layout.fields[ref.object]![ref.name]!;
@@ -251,8 +335,10 @@ class EventWriter {
       }
       case 'binary': {
         const right = this.pair(e.left, e.right);
-        if (e.op === '*') {
-          this.emit(...right.setup, `lda ${right.lo}`, 'sta tmp', `lda ${right.hi}`, 'sta tmp+1', 'jsr mul16');
+        if (e.op !== '+' && e.op !== '-') {
+          const fixed = e.right.type === 'fixed' && e.left.type === 'fixed';
+          const routine = e.op === '%' ? 'modulo' : e.op === '/' ? (fixed ? 'divide_fixed' : 'divide') : fixed ? 'mul_fixed' : 'mul16';
+          this.emit(...right.setup, `lda ${right.lo}`, 'sta tmp', `lda ${right.hi}`, 'sta tmp+1', `jsr ${routine}`);
         } else {
           const [carry, op] = e.op === '+' ? ['clc', 'adc'] : ['sec', 'sbc'];
           this.emit(...right.setup, carry, 'lda acc', `${op} ${right.lo}`, 'sta acc');
@@ -260,6 +346,13 @@ class EventWriter {
         }
         break;
       }
+      case 'random':
+        this.toAcc(e.limit);
+        this.emit('jsr random');
+        break;
+      case 'call':
+        this.call(e);
+        break;
     }
   }
 
@@ -309,8 +402,8 @@ class EventWriter {
         this.emit('jsr save_exists', `${when ? 'jcs' : 'jcc'} ${target}`);
         return;
       case 'tile_solid':
-        this.position(c.x, c.y);
-        this.emit('jsr solid_at', `${when ? 'jcs' : 'jcc'} ${target}`);
+        this.operands([c.x, 'px'], [c.y, 'py']);
+        this.emit('jsr tile_solid', `${when ? 'jcs' : 'jcc'} ${target}`);
         return;
       case 'compare': {
         let op = when ? c.op : NEGATED[c.op];
@@ -339,8 +432,14 @@ class EventWriter {
   }
 }
 
+function callsScript(e: IrExpr): boolean {
+  let found = false;
+  walkExpression(e, { expression: (inner) => void (found ||= inner.kind === 'call') });
+  return found;
+}
+
 function subPixel(ref: Ref): string | null {
-  if (ref.scope === 'global' || ref.scope === 'camera' || !ref.builtin || (ref.name !== 'x' && ref.name !== 'y')) return null;
+  if (ref.scope === 'global' || ref.scope === 'local' || ref.scope === 'camera' || !ref.builtin || (ref.name !== 'x' && ref.name !== 'y')) return null;
   return `i_${ref.name}_sub,${ref.scope === 'other' ? 'y' : 'x'}`;
 }
 
@@ -364,6 +463,8 @@ function packBanks(sizes: number[], roomBanks: number): { banks: number[]; homel
 
 export interface GeneratedCode {
   asm: string;
+  /** Code that can go in any bank, most often used first. */
+  units: CodeUnit[];
   diagnostics: Diagnostic[];
   globalBytes: number;
   largestObject: number;
@@ -398,22 +499,23 @@ export function generate(project: Project, program: Program, graphics: Graphics,
   // Songs and sounds also start at 1, because 0 means nothing was asked for.
   const songs = effectNumbers(project.songs);
   const sounds = effectNumbers(project.sounds);
+  const scripts = new Map(program.scripts.map((s, i) => [s.name, i]));
   const spriteNumber = new Map(graphics.sprites.map((s, i) => [s.name, i + 1]));
 
   const table = (name: string, values: (string | number)[]) => {
     lines.push(`${name}:`);
     for (let i = 0; i < values.length; i += 16) lines.push(`    .byte ${values.slice(i, i + 16).join(', ')}`);
   };
-  const pointers = (name: string, labels: string[]) => {
-    table(`${name}_lo`, labels.map((l) => `<${l}`));
-    table(`${name}_hi`, labels.map((l) => `>${l}`));
+  const pointers = (name: string, labels: (string | null)[]) => {
+    table(`${name}_lo`, labels.map((l) => (l ? `<${l}` : 0)));
+    table(`${name}_hi`, labels.map((l) => (l ? `>${l}` : 0)));
   };
 
   lines.push('.segment "GLOBALS"', 'globals:');
   for (const v of project.globals) lines.push(`g_${v.name}: .res ${sizeOf(v.type)}`, `.export g_${v.name}`);
 
   lines.push('', '.segment "CODE"');
-  const writer = new EventWriter(lines, layout, { objects, rooms, songs, sounds, sprites: spriteNumber }, project);
+  const writer = new EventWriter(lines, layout, { objects, rooms, scripts, songs, sounds, sprites: spriteNumber }, project);
   writer.routine(
     'game_init',
     project.globals.map((v) => ({
@@ -426,36 +528,48 @@ export function generate(project: Project, program: Program, graphics: Graphics,
       },
     })),
   );
-  const event = (label: string, body: IrStmt[]): string => {
-    if (body.length === 0) return 'nothing';
+  const units: CodeUnit[] = [];
+  const unit = (segment: string, where: string) => {
+    units.push({ segment, where });
+    lines.push('', `.segment "${segment}"`, `${segment}_code:`);
+  };
+  program.scripts.forEach((s, i) => {
+    unit(`SCRIPT${i}`, `scripts/${s.name}.json`);
+    writer.routine(`script__${s.name}`, s.body, s.returns !== null);
+  });
+  /** A null label is stored as 0, which the runtime skips. */
+  const event = (label: string, body: IrStmt[]): string | null => {
+    if (body.length === 0) return null;
     writer.routine(label, body);
     return label;
   };
-  const handlers = program.objects.map((o) => ({
-    create: event(`${o.name}__create`, o.create),
-    step: event(`${o.name}__step`, o.step),
-    alarm0: event(`${o.name}__alarm0`, o.alarms[0]),
-    alarm1: event(`${o.name}__alarm1`, o.alarms[1]),
-    interact: event(`${o.name}__interact`, o.interact),
-  }));
-  const collisions = program.objects.flatMap((o) =>
-    o.collisions
-      .filter((c) => c.body.length > 0)
-      .map((c) => ({
-        a: objects.get(o.name)!,
-        b: objects.get(c.with)!,
-        label: event(`${o.name}__collision__${c.with}`, c.body),
-      })),
-  );
+  const handlers = program.objects.map((o, i) => {
+    unit(`OBJ${i + 1}`, `objects/${o.name}.json`);
+    return {
+      create: event(`${o.name}__create`, o.create),
+      step: event(`${o.name}__step`, o.step),
+      alarm0: event(`${o.name}__alarm0`, o.alarms[0]),
+      alarm1: event(`${o.name}__alarm1`, o.alarms[1]),
+      interact: event(`${o.name}__interact`, o.interact),
+      collisions: o.collisions
+        .filter((c) => c.body.length > 0)
+        .map((c) => ({ a: i + 1, b: objects.get(c.with)!, label: event(`${o.name}__collision__${c.with}`, c.body) })),
+    };
+  });
+  const collisions = handlers.flatMap((h) => h.collisions);
 
   lines.push('', '.segment "RODATA"');
   lines.push(`start_room = ${rooms.get(project.startRoom)}`);
   for (const kind of ['create', 'step', 'alarm0', 'alarm1', 'interact'] as const) {
-    pointers(`evt_${kind}`, ['nothing', ...handlers.map((h) => h[kind])]);
+    pointers(`evt_${kind}`, [null, ...handlers.map((h) => h[kind])]);
   }
+  // The linker knows the banks: src/place.ts chooses them once the code has been assembled.
+  table('obj_bank', [0, ...program.objects.map((_, i) => `<.bank(OBJ${i + 1}_code)`)]);
+  pointers('script', [...program.scripts.map((s) => `script__${s.name}`), null]);
+  table('script_bank', [...program.scripts.map((_, i) => `<.bank(SCRIPT${i}_code)`), 0]);
   table('col_a', [...collisions.map((c) => c.a), 0]);
   table('col_b', [...collisions.map((c) => c.b), 0]);
-  pointers('col', [...collisions.map((c) => c.label), 'nothing']);
+  pointers('col', [...collisions.map((c) => c.label), null]);
 
   const perObject = program.objects.map((o) => {
     const object = project.objects[o.name]!;
@@ -553,6 +667,7 @@ export function generate(project: Project, program: Program, graphics: Graphics,
   lines.push('');
   return {
     asm: lines.join('\n'),
+    units,
     diagnostics,
     globalBytes: layout.globalBytes,
     largestObject: layout.largestObject,

@@ -1,7 +1,7 @@
 /** Name resolution and type checking: syntax tree in, typed IR out. */
 import { GridSpeed, type Button, type Direction, type Project, type Variable, type VariableType } from '@bitmaker/format';
 import type { CallExpr, Expr, Pos, Stmt } from './ast.ts';
-import type { BuiltinField, IrCondition, IrExpr, IrStmt, IrText, Ref } from './ir.ts';
+import type { BuiltinField, IrCall, IrCondition, IrExpr, IrStmt, IrText, Ref, ValueType } from './ir.ts';
 import { ScriptError } from './parser.ts';
 import { parseText } from './text.ts';
 
@@ -11,6 +11,8 @@ export const BUILTIN_FIELDS: Record<BuiltinField, VariableType> = {
   hspeed: 'fixed',
   vspeed: 'fixed',
   image_index: 'byte',
+  flip_x: 'byte',
+  flip_y: 'byte',
 };
 
 const BUTTONS: Record<string, Button> = {
@@ -28,13 +30,24 @@ const DIRECTIONS: Record<string, Direction> = { dir_left: 'left', dir_right: 'ri
 
 const CAMERA: Record<string, 'x' | 'y'> = { camera_x: 'x', camera_y: 'y' };
 
+const CONDITION_FUNCTIONS = ['button_held', 'button_pressed', 'button_released', 'tile_solid', 'message_ask', 'save_exists'];
+const FUNCTIONS = [
+  ...CONDITION_FUNCTIONS,
+  ...['floor', 'random', 'grid_move', 'instance_create', 'instance_destroy', 'alarm_set', 'room_goto', 'interact'],
+  ...['music_play', 'music_stop', 'sound_play', 'message_show', 'draw_text', 'draw_number', 'draw_sprite', 'game_save', 'game_load'],
+];
+const KEYWORDS = ['if', 'else', 'var', 'while', 'repeat', 'for', 'break', 'continue', 'return'];
+
+/** Local variables and parameters that can be in use at once, counting one for each `repeat`. */
+export const MAX_LOCALS = 16;
+
 const RESERVED = new Set([
+  ...FUNCTIONS,
+  ...KEYWORDS,
   ...[BUILTIN_FIELDS, BUTTONS, DIRECTIONS, CAMERA].flatMap((names) => Object.keys(names)),
   'other',
   'global',
   'self',
-  'if',
-  'else',
 ]);
 
 export function isReservedName(name: string): boolean {
@@ -43,11 +56,21 @@ export function isReservedName(name: string): boolean {
 
 export interface Scope {
   project: Project;
-  self: string;
+  /** The object running this, or null in a script, which any object can call. */
+  self: string | null;
   /** The object type `other` refers to; only collision events have one. */
   other: string | null;
   /** Create events can run before the room is on screen, so nothing there may wait for the player. */
   create: boolean;
+  /** Set in scripts: the type of the result, or null for none. */
+  returns?: ValueType | null;
+  /** Scripts that may wait for the player, so create events cannot call them. */
+  waiting: ReadonlySet<string>;
+}
+
+interface Local {
+  name: string | null;
+  type: ValueType;
 }
 
 const RANGES: Record<VariableType, [number, number]> = {
@@ -70,17 +93,76 @@ export function rangeText(type: VariableType): string {
 
 export class Checker {
   private readonly scope: Scope;
+  private readonly locals: Local[];
+  private loops = 0;
+  /** Scripts called from what was checked. */
+  readonly calls = new Set<string>();
+  /** Whether what was checked can wait for the player. */
+  waits = false;
 
-  constructor(scope: Scope) {
+  constructor(scope: Scope, parameters: { name: string; type: ValueType }[] = []) {
     this.scope = scope;
+    this.locals = [...parameters];
   }
 
+  /** Local variables declared in `body` end with it. */
   statements(body: Stmt[]): IrStmt[] {
-    return body.map((s) => this.statement(s));
+    const outer = this.locals.length;
+    const out = body.flatMap((s) => this.statement(s));
+    this.locals.length = outer;
+    return out;
   }
 
-  private statement(s: Stmt): IrStmt {
+  private addLocal(name: string | null, type: ValueType, pos: Pos): number {
+    if (this.locals.length >= MAX_LOCALS) {
+      throw new ScriptError(`at most ${MAX_LOCALS} local variables, parameters and repeats can be in use at once`, pos, 'too-many-locals');
+    }
+    return this.locals.push({ name, type }) - 1;
+  }
+
+  private loop<T>(check: () => T): T {
+    this.loops++;
+    const result = check();
+    this.loops--;
+    return result;
+  }
+
+  private statement(s: Stmt): IrStmt | IrStmt[] {
     switch (s.kind) {
+      case 'block':
+        return this.statements(s.body);
+      case 'var': {
+        if (isReservedName(s.name)) throw new ScriptError(`'${s.name}' is a built-in name`, s.pos, 'reserved-name');
+        const own = this.scope.self !== null && this.scope.project.objects[this.scope.self]!.variables.some((v) => v.name === s.name);
+        if (own || this.locals.some((l) => l.name === s.name)) {
+          throw new ScriptError(`there already is a variable '${s.name}' here`, s.pos, 'duplicate-name');
+        }
+        const value = this.number(s.value);
+        const index = this.addLocal(s.name, value.type, s.pos);
+        return { kind: 'set', target: { scope: 'local', index, name: s.name, type: value.type }, value };
+      }
+      case 'while': {
+        const condition = this.condition(s.condition);
+        return this.loop(() => ({ kind: 'while', condition, body: this.statements(s.body), step: this.statements(s.step) }));
+      }
+      case 'repeat': {
+        const times = this.valueFor(s.times, 'int', s.times.pos);
+        const counter = this.addLocal(null, 'int', s.pos);
+        const body = this.loop(() => this.statements(s.body));
+        this.locals.pop();
+        return { kind: 'repeat', times, counter, body };
+      }
+      case 'break':
+      case 'continue':
+        if (this.loops === 0) throw new ScriptError(`${s.kind} only works inside a loop in the same script`, s.pos, 'not-in-loop');
+        return { kind: s.kind };
+      case 'return': {
+        const { returns } = this.scope;
+        if (returns === undefined) throw new ScriptError('return only works in script resources, not in events', s.pos, 'script-return');
+        if (returns === null && s.value) throw new ScriptError('this script is set to give no result', s.pos, 'script-return');
+        if (returns !== null && !s.value) throw new ScriptError(`this script must return a value (${returns})`, s.pos, 'script-return');
+        return { kind: 'return', value: s.value && this.valueFor(s.value, returns!, s.value.pos) };
+      }
       case 'if':
         return {
           kind: 'if',
@@ -97,7 +179,7 @@ export class Checker {
         }
         if (s.op === '=') return { kind: 'set', target, value: this.valueFor(s.value, target.type, s.pos) };
         const value: Expr = s.op === '+=' ? s.value : { kind: 'unary', op: '-', operand: s.value, pos: s.pos };
-        if (target.scope !== 'global' && target.builtin && (target.name === 'x' || target.name === 'y')) {
+        if (target.scope !== 'global' && target.scope !== 'local' && target.builtin && (target.name === 'x' || target.name === 'y')) {
           const delta = this.number(value);
           if (delta.type === 'fixed') return { kind: 'move', target, value: delta };
         }
@@ -124,6 +206,7 @@ export class Checker {
           object: this.resourceName(object!, this.scope.project.objects, 'object'),
           x: this.valueFor(x!, 'int', x!.pos),
           y: this.valueFor(y!, 'int', y!.pos),
+          keep: this.locals.length,
         };
       }
       case 'instance_destroy': {
@@ -183,7 +266,7 @@ export class Checker {
       case 'interact':
         this.args(c, 0);
         this.notInCreate(c);
-        return { kind: 'interact' };
+        return { kind: 'interact', keep: this.locals.length };
       case 'game_save':
         this.args(c, 0);
         return { kind: 'save' };
@@ -191,7 +274,20 @@ export class Checker {
         this.args(c, 0);
         return { kind: 'load' };
     }
-    throw new ScriptError(`unknown function '${c.name}'`, c.pos, 'unknown-function');
+    if (c.name === 'floor' || c.name === 'random' || isConditionFunction(c.name)) {
+      throw new ScriptError(`${c.name} gives a result, so use it in an expression or condition`, c.pos, 'script-argument');
+    }
+    return { kind: 'call', ...this.scriptCall(c) };
+  }
+
+  private scriptCall(c: CallExpr): IrCall {
+    const { scripts } = this.scope.project;
+    if (!Object.hasOwn(scripts, c.name)) throw new ScriptError(`there is no function or script named '${c.name}'`, c.pos, 'unknown-function');
+    if (this.scope.waiting.has(c.name)) this.notInCreate(c);
+    this.calls.add(c.name);
+    const { parameters } = scripts[c.name]!;
+    const args = this.args(c, parameters.length).map((arg, i) => this.valueFor(arg, parameters[i]!.type, arg.pos));
+    return { script: c.name, args, keep: this.locals.length };
   }
 
   private position(x: Expr, y: Expr): { x: IrExpr; y: IrExpr } {
@@ -199,6 +295,7 @@ export class Checker {
   }
 
   private notInCreate(c: CallExpr): void {
+    this.waits = true;
     if (!this.scope.create) return;
     const message = `${c.name} cannot be used in a create event, because the room may not be on screen yet; use alarm_set(0, 1) and the alarm event`;
     throw new ScriptError(message, c.pos, 'message-in-create');
@@ -238,6 +335,9 @@ export class Checker {
   }
 
   private requireOther(pos: Pos): string {
+    if (this.scope.self === null) {
+      throw new ScriptError("scripts cannot use 'other'; pass what they need as an argument", pos, 'no-other');
+    }
     if (this.scope.other === null) {
       throw new ScriptError("'other' is only available in collision events", pos, 'no-other');
     }
@@ -252,12 +352,19 @@ export class Checker {
       if (!v) throw new ScriptError(`there is no global variable '${e.name}'`, e.pos, 'unknown-variable');
       return { scope: 'global', name: v.name, type: v.type };
     }
+    if (e.scope === 'self') {
+      const index = this.locals.findIndex((l) => l.name === e.name);
+      if (index >= 0) return { scope: 'local', index, name: e.name, type: this.locals[index]!.type };
+    }
     const camera = e.scope === 'self' && Object.hasOwn(CAMERA, e.name) ? CAMERA[e.name] : undefined;
     if (camera) return { scope: 'camera', name: camera, type: 'int' };
     const object = e.scope === 'other' ? this.requireOther(e.pos) : this.scope.self;
     if (Object.hasOwn(BUILTIN_FIELDS, e.name)) {
       const field = e.name as BuiltinField;
       return { scope: e.scope, builtin: true, name: field, type: BUILTIN_FIELDS[field] };
+    }
+    if (object === null) {
+      throw new ScriptError(`there is no variable '${e.name}' here; scripts cannot use an object's own variables, so pass them as arguments`, e.pos, 'unknown-variable');
     }
     const v = find(project.objects[object]!.variables);
     if (!v) throw new ScriptError(`${object} has no variable '${e.name}'`, e.pos, 'unknown-variable');
@@ -306,14 +413,19 @@ export class Checker {
         }
         break;
       case 'binary':
+        if (e.op === '/' || e.op === '%') {
+          if (constantOf(e.right)?.value === 0) throw new ScriptError('this divides by zero', e.pos, 'divide-by-zero');
+          let left = this.number(e.left);
+          let right = this.number(e.right);
+          if (right.type === 'fixed') left = toFixed(left);
+          else if (e.op === '%' && left.type === 'fixed') right = toFixed(right);
+          return { kind: 'binary', type: left.type, op: e.op, left, right };
+        }
         if (e.op === '+' || e.op === '-' || e.op === '*') {
           let left = this.number(e.left);
           let right = this.number(e.right);
-          if (e.op === '*') {
-            if (left.type === 'fixed' && right.type === 'fixed') {
-              throw new ScriptError('multiplying two fixed-point values is not supported yet', e.pos, 'unsupported');
-            }
-          } else if (left.type !== right.type) {
+          // An int times a fixed needs no conversion, which keeps the full range of the int.
+          if (e.op !== '*' && left.type !== right.type) {
             left = toFixed(left);
             right = toFixed(right);
           }
@@ -326,8 +438,16 @@ export class Checker {
           const operand = this.number(this.args(e, 1)[0]!);
           return operand.type === 'int' ? operand : { kind: 'floor', type: 'int', operand };
         }
+        if (e.name === 'random') {
+          const [limit] = this.args(e, 1);
+          return { kind: 'random', type: 'int', limit: this.valueFor(limit!, 'int', limit!.pos) };
+        }
         if (!isConditionFunction(e.name)) {
-          throw new ScriptError(`'${e.name}' does not return a value`, e.pos, 'unknown-function');
+          const returns = Object.hasOwn(this.scope.project.scripts, e.name) ? this.scope.project.scripts[e.name]!.returns : undefined;
+          if (returns) return { kind: 'call', type: returns, ...this.scriptCall(e) };
+          const known = returns === null || FUNCTIONS.includes(e.name);
+          const message = known ? `${e.name} does not give a result` : `there is no function or script named '${e.name}'`;
+          throw new ScriptError(message, e.pos, 'unknown-function');
         }
         break;
     }
@@ -378,7 +498,7 @@ export class Checker {
 }
 
 function isConditionFunction(name: string): boolean {
-  return ['button_held', 'button_pressed', 'button_released', 'tile_solid', 'message_ask', 'save_exists'].includes(name);
+  return CONDITION_FUNCTIONS.includes(name);
 }
 
 function toFixed(e: IrExpr): IrExpr {

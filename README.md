@@ -7,7 +7,8 @@ script language), and BitMaker compiles the lot into a `.nes` file for an emulat
 
 **Status: early.** You can make and play scrolling games in the editor, from platformers to RPG
 overworlds. Games have music from
-FamiStudio, sound effects, dialogue, a status display and battery saves. See the [roadmap](docs/roadmap.md).
+FamiStudio, sound effects, dialogue, a status display and battery saves, and
+scripts of your own. See the [roadmap](docs/roadmap.md).
 
 ## Try it
 

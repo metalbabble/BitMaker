@@ -67,5 +67,7 @@ them as working.
 - `apps/desktop/src/main` must not await `app.whenReady()` at the top level: the app never starts.
 - `packages/target-nes/runtime/famistudio` is third-party and stays unmodified; its README says how to
   update it. Only NMI may call it.
+- Event code can be in any bank. Runtime routines it calls must not assume the room's bank is mapped; see
+  "Code in banks" in `docs/specs/nes-runtime.md`.
 - Assembly: X holds the current instance in event code; document which registers a routine keeps.
 - Decisions that are hard to reverse get an entry in `docs/decisions.md`.

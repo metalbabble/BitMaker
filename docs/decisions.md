@@ -42,3 +42,10 @@ Newest last. To change one, add a new entry that says which it replaces.
     MMC1 cannot give. The cost is 8 per line, shared with the game's sprites.
 19. **One save, written twice.** Real cartridges lose power mid-write. A signature of the game's globals and
     rooms means an old save is ignored rather than loaded into the wrong variables.
+20. **The caller saves its local variables.** They share 32 bytes of fast memory, and a call to a script costs time
+    only for the locals in use. Giving each script fixed memory would be quicker, but create events can
+    interrupt any code, so two could be using it at once.
+21. **Object code is placed by linking twice.** Estimating sizes ourselves could be wrong; the linker cannot be.
+    It adds a few hundredths of a second to a build.
+22. **Scripts cannot use an object's own variables.** They would mean different things in different objects.
+    Parameters say what a script needs, and it stays one copy of code.

@@ -2,9 +2,9 @@ import type { Action, Button, Diagnostic, Project, Variable } from '@bitmaker/fo
 import { hasErrors, RESOURCE_FOLDERS } from '@bitmaker/format';
 import type { Pos, Stmt } from './ast.ts';
 import { Checker, encodeNumber, isReservedName, rangeText, type Scope } from './check.ts';
-import type { IrObject, IrStmt, Program } from './ir.ts';
+import type { IrObject, IrScript, IrStmt, Program } from './ir.ts';
 import { lowerAction } from './lower.ts';
-import { ScriptError } from './parser.ts';
+import { parseScript, ScriptError } from './parser.ts';
 
 export interface CompileResult {
   /** Null when there are errors. */
@@ -19,8 +19,44 @@ export function compile(project: Project): CompileResult {
     diagnostics.push({ severity: 'error', code, where, message, ...pos });
 
   checkReferences(project, error);
-  const objects = Object.keys(project.objects).map((name) => compileObject(project, name, error));
-  return { program: hasErrors(diagnostics) ? null : { objects }, diagnostics };
+  const { scripts, waiting } = compileScripts(project, error);
+  const objects = Object.keys(project.objects).map((name) => compileObject(project, name, waiting, error));
+  return { program: hasErrors(diagnostics) ? null : { scripts, objects }, diagnostics };
+}
+
+/** `waiting` holds the scripts that can wait for the player, themselves or through another script. */
+function compileScripts(project: Project, error: Report): { scripts: IrScript[]; waiting: Set<string> } {
+  const calls = new Map<string, Set<string>>();
+  const waiting = new Set<string>();
+  const scripts = Object.entries(project.scripts).map(([name, script]): IrScript => {
+    const where = `scripts/${name}.json`;
+    const seen = new Set<string>();
+    script.parameters.forEach((p, i) => {
+      if (seen.has(p.name)) error('duplicate-name', `${where}#parameters[${i}]`, `'${p.name}' is declared twice`);
+      if (isReservedName(p.name)) error('reserved-name', `${where}#parameters[${i}]`, `'${p.name}' is a built-in name`);
+      seen.add(p.name);
+    });
+    const checker = new Checker({ project, self: null, other: null, create: false, returns: script.returns, waiting: new Set() }, script.parameters);
+    let body: IrStmt[] = [];
+    try {
+      body = checker.statements(parseScript(script.code));
+    } catch (e) {
+      if (!(e instanceof ScriptError)) throw e;
+      error(e.code, `${where}#code`, e.message, e.pos);
+    }
+    calls.set(name, checker.calls);
+    if (checker.waits) waiting.add(name);
+    return { name, returns: script.returns, body };
+  });
+
+  for (const name of calls.keys()) {
+    const reached = new Set(calls.get(name));
+    for (const next of reached) for (const further of calls.get(next)!) reached.add(further);
+    if ([...reached].some((next) => waiting.has(next))) waiting.add(name);
+    // The console has little memory for unfinished calls, so a script that calls itself could crash the game.
+    if (reached.has(name)) error('recursive-script', `scripts/${name}.json#code`, `${name} calls itself, directly or through other scripts; use a loop instead`);
+  }
+  return { scripts, waiting };
 }
 
 type Report = (code: string, where: string, message: string, pos?: Pos) => void;
@@ -89,7 +125,7 @@ function checkVariables(variables: Variable[], where: string, error: Report): vo
   });
 }
 
-function compileObject(project: Project, name: string, error: Report): IrObject {
+function compileObject(project: Project, name: string, waiting: ReadonlySet<string>, error: Report): IrObject {
   const object = project.objects[name]!;
   const out: IrObject = { name, create: [], step: [], alarms: [[], []], interact: [], collisions: [] };
 
@@ -103,7 +139,7 @@ function compileObject(project: Project, name: string, error: Report): IrObject 
   }
 
   const compileBody = (actions: Action[], where: string, other: string | null, create = false): IrStmt[] => {
-    const scope: Scope = { project, self: name, other, create };
+    const scope: Scope = { project, self: name, other, create, waiting };
     const lowerList = (list: Action[], path: string): Stmt[] =>
       list.flatMap((action, i) => {
         const here = `${path}[${i}]`;
@@ -112,7 +148,7 @@ function compileObject(project: Project, name: string, error: Report): IrObject 
           // Check each action by itself so an error points at the action that caused it.
           // Nested actions were already checked and reported by their own call.
           if (!('then' in action)) new Checker(scope).statements(body);
-          else new Checker(scope).statements(body.map((s) => (s.kind === 'if' ? { ...s, then: [], else: [] } : s)));
+          else new Checker(scope).statements(body.map((s) => (s.kind === 'if' ? { ...s, then: [], else: [] } : s.kind === 'repeat' ? { ...s, body: [] } : s)));
           return body;
         } catch (e) {
           if (!(e instanceof ScriptError)) throw e;

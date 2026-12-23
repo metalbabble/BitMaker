@@ -7,8 +7,10 @@ MAX_INSTANCES = 24
 USER_BYTES    = 16              ; user variable bytes per instance
 MAX_PLACED    = 200             ; instances placed in one room
 NO_ROOM       = $ff
+FIXED_BANK    = 7               ; always at $c000
 SOUND_BANK    = 6               ; must match soundBank in src/limits.ts
 SOUND_CHANNELS = 2              ; effects at once: one pulse, one noise. Must match SOUND_CHANNELS in src/sound.ts
+MAX_LOCALS    = 16              ; must match MAX_LOCALS in packages/compiler/src/check.ts
 MAX_STATUS    = 32              ; hardware sprites in the status display
 SONG_STOP     = $ff             ; song_request value that stops the music
 
@@ -45,6 +47,8 @@ JOY1       = $4016
 
 ; --- zero page ---
 .globalzp acc, tmp              ; 16-bit expression registers
+
+.globalzp locals               ; MAX_LOCALS words: local variables and arguments
 .globalzp self, other           ; current instance slots; X always holds self in event code
 .globalzp pad, pad_pressed, pad_released
 .globalzp px, py, arg_type      ; arguments of solid_at and instance_create
@@ -62,6 +66,7 @@ JOY1       = $4016
 .global i_type
 .global i_x_sub, i_x_lo, i_x_hi, i_y_sub, i_y_lo, i_y_hi
 .global i_hspeed_lo, i_hspeed_hi, i_vspeed_lo, i_vspeed_hi
+.global i_flip_x, i_flip_y      ; not 0 = mirrored
 .global i_image, i_image_timer, i_alarm0, i_alarm1
 ; i_facing: direction of the last grid_move, as in grid_move's table rows (0-3).
 ; i_grid: frames left of a grid step. i_source: placed instance number + 1, or 0.
@@ -74,18 +79,24 @@ JOY1       = $4016
 
 ; --- runtime routines callable from generated code ---
 .global mul16                   ; acc = acc * tmp (low 16 bits)
-.global solid_at                ; carry set if the block at px,py is solid
+.global tile_solid              ; carry set if the block at px,py is solid, whatever bank is mapped
+.global solid_at                ; the same, for the engine: the room's bank must be mapped
+.global call_script             ; Y = script number. Arguments and results: locals and acc
+.global map_bank                ; maps bank A at $8000. Keeps X and Y
+.global map_room                ; maps the bank of the current room. Keeps X
 .global instance_create         ; arg_type at px,py; runs its create event
 .global instance_destroy        ; frees instance X
 .global instance_destroy_other
 .global grid_move               ; Y = direction (left, right, up, down) * 3 + speed (1, 2, 4)
 .global music_play              ; A = song number, from 1. Does nothing if it is already playing
 .global music_stop
-.global nothing                 ; an empty event
 
 .global interact                ; runs the interact event of the instance ahead of X
 
 ; --- parts that only some games contain ---
+.global divide, modulo          ; math.s: acc = acc / tmp, acc % tmp
+.global divide_fixed, mul_fixed ; the same for two fixed values, and their product
+.global random, random_stir     ; random: acc = 0 to acc - 1
 .global to_digits, digits       ; digits.s
 .global message_show, message_ask ; message.s
 .global draw_text, draw_number, draw_sprite, status ; status.s
@@ -99,6 +110,8 @@ JOY1       = $4016
 .global start_room
 .global room_lo, room_hi, room_bank
 .global block_tl, block_tr, block_bl, block_br, block_solid, block_palette
+.global obj_bank                ; where the object's code is; FIXED_BANK for the bank at $c000
+.global script_lo, script_hi, script_bank
 .global obj_sprite, obj_flags, obj_w, obj_h
 .global obj_right, obj_bottom   ; width and height less one
 .global spr_base, spr_frames, spr_frame_tiles, spr_duration, spr_cols, spr_rows, spr_palette

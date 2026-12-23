@@ -37,7 +37,10 @@ const Expression = z.string().min(1);
 export type Action =
   | { do: 'set_variable'; variable: string; value: string; relative?: boolean | undefined }
   | { do: 'if'; condition: string; then: Action[]; else?: Action[] | undefined }
+  | { do: 'repeat'; times: string; then: Action[] }
   | { do: 'script'; code: string }
+  | { do: 'call_script'; script: string; args: string[] }
+  | { do: 'set_flip'; horizontal?: boolean | undefined; vertical?: boolean | undefined }
   | { do: 'set_motion'; hspeed: string; vspeed: string }
   | { do: 'grid_move'; direction: Direction; speed: GridSpeed }
   | { do: 'create_instance'; object: string; x: string; y: string }
@@ -70,7 +73,10 @@ export const Action: z.ZodType<Action> = z.lazy(() =>
       then: z.array(Action),
       else: z.array(Action).optional(),
     }),
+    z.strictObject({ do: z.literal('repeat'), times: Expression, then: z.array(Action) }),
     z.strictObject({ do: z.literal('script'), code: z.string() }),
+    z.strictObject({ do: z.literal('call_script'), script: Identifier, args: z.array(Expression) }),
+    z.strictObject({ do: z.literal('set_flip'), horizontal: z.boolean().optional(), vertical: z.boolean().optional() }),
     z.strictObject({ do: z.literal('set_motion'), hspeed: Expression, vspeed: Expression }),
     z.strictObject({ do: z.literal('grid_move'), direction: Direction, speed: GridSpeed }),
     z.strictObject({ do: z.literal('create_instance'), object: Identifier, x: Expression, y: Expression }),
@@ -174,6 +180,14 @@ export const Sound = z
   })
   .refine((s) => s.volume.length === s.pitch.length && s.tone.length === s.pitch.length, 'pitch, volume and tone must be equally long');
 
+/** A piece of BitScript that events and other scripts can call. */
+export const Script = z.strictObject({
+  parameters: z.array(z.strictObject({ name: Identifier, type: z.enum(['int', 'fixed']) })).max(8).default([]),
+  /** The type of its result, or null when it has none. */
+  returns: z.enum(['int', 'fixed']).nullable().default(null),
+  code: z.string(),
+});
+
 const MasterColor = z.int().min(0).max(0x3f);
 const Palette = z.tuple([MasterColor, MasterColor, MasterColor]);
 const PaletteGroup = z.tuple([Palette, Palette, Palette, Palette]);
@@ -222,6 +236,7 @@ export type Tileset = z.infer<typeof Tileset>;
 export type Room = z.infer<typeof Room>;
 export type Song = z.infer<typeof Song>;
 export type Sound = z.infer<typeof Sound>;
+export type Script = z.infer<typeof Script>;
 export type Palettes = z.infer<typeof Palettes>;
 export type TextStyle = z.infer<typeof TextStyle>;
 export type ProjectFile = z.infer<typeof ProjectFile>;
@@ -232,6 +247,7 @@ export interface Project extends ProjectFile {
   tilesets: Record<string, Tileset>;
   objects: Record<string, GameObject>;
   rooms: Record<string, Room>;
+  scripts: Record<string, Script>;
   songs: Record<string, Song>;
   sounds: Record<string, Sound>;
 }

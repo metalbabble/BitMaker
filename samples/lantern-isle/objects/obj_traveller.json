@@ -1,7 +1,7 @@
 {
   "sprite": "spr_hero",
   "tileCollision": true,
-  "blocksSteps": false,
+  "blocksSteps": true,
   "variables": [],
   "events": [
     {

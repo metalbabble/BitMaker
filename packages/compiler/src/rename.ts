@@ -7,9 +7,10 @@ import { renameInMessage } from './text.ts';
 export type Rename = { from: string; to: string } & (
   | { kind: ResourceFolder | 'global' }
   | { kind: 'variable'; object: string }
+  | { kind: 'parameter'; script: string }
 );
 
-type Role = 'sprites' | 'objects' | 'rooms' | 'songs' | 'sounds' | 'self' | 'other' | 'global';
+type Role = 'sprites' | 'objects' | 'rooms' | 'scripts' | 'songs' | 'sounds' | 'self' | 'other' | 'global';
 
 /** Calls that name a resource, and in which argument. */
 const RESOURCE_CALLS: Record<string, { role: Role; at: number }> = {
@@ -38,6 +39,7 @@ function inExpression(e: Expr, out: Occurrence[]): void {
       inExpression(e.right, out);
       break;
     case 'call':
+      out.push({ role: 'scripts', name: e.name, pos: e.pos });
       e.args.forEach((arg, i) => {
         const resource = RESOURCE_CALLS[e.name];
         if (resource?.at === i && arg.kind === 'name') out.push({ role: resource.role, name: arg.name, pos: arg.namePos });
@@ -48,14 +50,36 @@ function inExpression(e: Expr, out: Occurrence[]): void {
 
 function inStatements(body: Stmt[], out: Occurrence[]): void {
   for (const s of body) {
-    if (s.kind === 'call') inExpression(s.call, out);
-    else if (s.kind === 'assign') {
-      inExpression(s.target, out);
-      inExpression(s.value, out);
-    } else {
-      inExpression(s.condition, out);
-      inStatements(s.then, out);
-      inStatements(s.else, out);
+    switch (s.kind) {
+      case 'call':
+        inExpression(s.call, out);
+        break;
+      case 'assign':
+        inExpression(s.target, out);
+        inExpression(s.value, out);
+        break;
+      case 'var':
+        inExpression(s.value, out);
+        break;
+      case 'return':
+        if (s.value) inExpression(s.value, out);
+        break;
+      case 'block':
+        inStatements(s.body, out);
+        break;
+      case 'if':
+        inExpression(s.condition, out);
+        inStatements(s.then, out);
+        inStatements(s.else, out);
+        break;
+      case 'while':
+        inExpression(s.condition, out);
+        inStatements(s.step, out);
+        inStatements(s.body, out);
+        break;
+      case 'repeat':
+        inExpression(s.times, out);
+        inStatements(s.body, out);
     }
   }
 }
@@ -100,6 +124,10 @@ function renameInAction(action: Action, role: Role, from: string, to: string): A
         then: list(action.then),
         ...(action.else && { else: list(action.else) }),
       };
+    case 'repeat':
+      return { ...action, times: expression(action.times), then: list(action.then) };
+    case 'call_script':
+      return { ...action, script: resource(action.script, 'scripts'), args: action.args.map(expression) };
     case 'script':
       return { ...action, code: renameInText(action.code, 'script', role, from, to) };
     case 'set_motion':
@@ -135,6 +163,7 @@ function renameInAction(action: Action, role: Role, from: string, to: string): A
         x: expression(action.x),
         y: expression(action.y),
       };
+    case 'set_flip':
     case 'interact':
     case 'save_game':
     case 'load_game':
@@ -168,11 +197,15 @@ export function renameInProject(project: Project, rename: Rename): Project {
       }),
     }));
 
+  // Scripts can name anything except an object's own variables.
+  const inScripts = (role: Role) => mapValues(project.scripts, (s) => ({ ...s, code: renameInText(s.code, 'script', role, from, to) }));
+
   switch (rename.kind) {
     case 'sprites':
       return {
         ...project,
         sprites: renameKey(project.sprites, from, to),
+        scripts: inScripts('sprites'),
         objects: mapValues(inEvents(() => 'sprites'), (o) => (o.sprite === from ? { ...o, sprite: to } : o)),
       };
     case 'tilesets':
@@ -186,12 +219,24 @@ export function renameInProject(project: Project, rename: Rename): Project {
         ...project,
         startRoom: project.startRoom === from ? to : project.startRoom,
         rooms: renameKey(project.rooms, from, to),
+        scripts: inScripts('rooms'),
         objects: inEvents(() => 'rooms'),
       };
     case 'songs':
-      return { ...project, songs: renameKey(project.songs, from, to), objects: inEvents(() => 'songs') };
+      return { ...project, songs: renameKey(project.songs, from, to), scripts: inScripts('songs'), objects: inEvents(() => 'songs') };
     case 'sounds':
-      return { ...project, sounds: renameKey(project.sounds, from, to), objects: inEvents(() => 'sounds') };
+      return { ...project, sounds: renameKey(project.sounds, from, to), scripts: inScripts('sounds'), objects: inEvents(() => 'sounds') };
+    case 'scripts':
+      return { ...project, scripts: renameKey(inScripts('scripts'), from, to), objects: inEvents(() => 'scripts') };
+    case 'parameter':
+      return {
+        ...project,
+        scripts: mapValues(project.scripts, (s, name) =>
+          name === rename.script
+            ? { ...s, parameters: s.parameters.map((p) => (p.name === from ? { ...p, name: to } : p)), code: renameInText(s.code, 'script', 'self', from, to) }
+            : s,
+        ),
+      };
     case 'objects': {
       const objects = mapValues(inEvents(() => 'objects'), (o) => ({
         ...o,
@@ -200,6 +245,7 @@ export function renameInProject(project: Project, rename: Rename): Project {
       return {
         ...project,
         objects: renameKey(objects, from, to),
+        scripts: inScripts('objects'),
         rooms: mapValues(project.rooms, (r) => ({
           ...r,
           follow: r.follow === from ? to : r.follow,
@@ -208,7 +254,7 @@ export function renameInProject(project: Project, rename: Rename): Project {
       };
     }
     case 'global':
-      return { ...project, globals: renameVariable(project.globals, from, to), objects: inEvents(() => 'global') };
+      return { ...project, globals: renameVariable(project.globals, from, to), scripts: inScripts('global'), objects: inEvents(() => 'global') };
     case 'variable': {
       const { object } = rename;
       const own = inEvents((_, name) => (name === object ? 'self' : null));

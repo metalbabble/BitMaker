@@ -42,7 +42,6 @@ test.each([
   ['hspeed = 200;', 'number-range'],
   ['x = hspeed;', 'type-mismatch'],
   ['x = x < 3;', 'type-mismatch'],
-  ['hspeed = hspeed * vspeed;', 'unsupported'],
 ])('%s reports %s once', (code, expected) => {
   expect(codes(withStep(code))).toEqual([expected]);
 });

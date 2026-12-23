@@ -130,7 +130,7 @@ export class Store {
   rename(rename: Rename): void {
     this.edit(`Rename ${rename.from}`, (p) => renameInProject(p, rename));
     const s = this.state!;
-    if (rename.kind === 'global' || rename.kind === 'variable') return;
+    if (rename.kind === 'global' || rename.kind === 'variable' || rename.kind === 'parameter') return;
     const from = `${rename.kind}/${rename.from}`;
     const to: Tab = { kind: rename.kind, name: rename.to };
     this.set({

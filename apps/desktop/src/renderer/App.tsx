@@ -7,6 +7,7 @@ import { addResource, allNames, FOLDER_INFO, freeName, newProject } from './defa
 import { ObjectEditor } from './editors/ObjectEditor.tsx';
 import { PalettesEditor } from './editors/PalettesEditor.tsx';
 import { RoomEditor } from './editors/RoomEditor.tsx';
+import { ScriptEditor } from './editors/ScriptEditor.tsx';
 import { SettingsEditor } from './editors/SettingsEditor.tsx';
 import { SongEditor } from './editors/SongEditor.tsx';
 import { SoundEditor } from './editors/SoundEditor.tsx';
@@ -262,6 +263,8 @@ function Editor({ tab, project, diagnostics, focusEvent }: { tab: Tab; project: 
       return <ObjectEditor project={project} name={tab.name} diagnostics={diagnostics} focusEvent={focusEvent} />;
     case 'rooms':
       return <RoomEditor project={project} name={tab.name} />;
+    case 'scripts':
+      return <ScriptEditor project={project} name={tab.name} diagnostics={diagnostics} />;
     case 'songs':
       return <SongEditor project={project} name={tab.name} />;
     case 'sounds':

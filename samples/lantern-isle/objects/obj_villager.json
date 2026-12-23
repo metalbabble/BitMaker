@@ -1,0 +1,80 @@
+{
+  "sprite": "spr_villager",
+  "tileCollision": true,
+  "blocksSteps": true,
+  "variables": [
+    {
+      "name": "home_x",
+      "type": "int",
+      "initial": 0
+    },
+    {
+      "name": "home_y",
+      "type": "int",
+      "initial": 0
+    }
+  ],
+  "events": [
+    {
+      "on": "create",
+      "actions": [
+        {
+          "do": "set_variable",
+          "variable": "home_x",
+          "value": "x"
+        },
+        {
+          "do": "set_variable",
+          "variable": "home_y",
+          "value": "y"
+        },
+        {
+          "do": "set_alarm",
+          "alarm": 0,
+          "frames": "60"
+        }
+      ]
+    },
+    {
+      "on": "alarm",
+      "alarm": 0,
+      "actions": [
+        {
+          "do": "call_script",
+          "script": "scr_wander",
+          "args": [
+            "home_x",
+            "home_y",
+            "32"
+          ]
+        },
+        {
+          "do": "set_alarm",
+          "alarm": 0,
+          "frames": "40 + random(60)"
+        }
+      ]
+    },
+    {
+      "on": "interact",
+      "actions": [
+        {
+          "do": "if",
+          "condition": "global.lantern == 2",
+          "then": [
+            {
+              "do": "show_message",
+              "text": "Look at that light! My brother will find his way home."
+            }
+          ],
+          "else": [
+            {
+              "do": "show_message",
+              "text": "My brother is out at sea, and it is so dark."
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

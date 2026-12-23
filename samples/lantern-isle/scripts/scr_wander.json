@@ -1,0 +1,18 @@
+{
+  "parameters": [
+    {
+      "name": "home_x",
+      "type": "int"
+    },
+    {
+      "name": "home_y",
+      "type": "int"
+    },
+    {
+      "name": "range",
+      "type": "int"
+    }
+  ],
+  "returns": null,
+  "code": "// One step in a random direction, staying within range pixels of home.\nvar way = random(4);\nif (way == 0 && x > home_x - range) { grid_move(dir_left, 1); }\nif (way == 1 && x < home_x + range) { grid_move(dir_right, 1); }\nif (way == 2 && y > home_y - range) { grid_move(dir_up, 1); }\nif (way == 3 && y < home_y + range) { grid_move(dir_down, 1); }\n// Mirroring the picture makes it look like walking.\nflip_x = 1 - flip_x;"
+}

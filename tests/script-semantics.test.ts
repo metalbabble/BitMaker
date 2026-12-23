@@ -19,6 +19,28 @@ const INT_CASES: Case[] = [
   ['a - (b * (c + 1) - 5)', 1712],
   ['1 + 2 * 3', 7],
   ['10 - 3 - 2', 5],
+  ['a / b', -42],
+  ['a % b', 6],
+  ['b / 2', -3],
+  ['b % 4', -3],
+  ['-a / b', 42],
+  ['c / 7 * 7 + c % 7', 200],
+  ['a / (a - 300)', 0],
+  ['a % (a - 300)', 0],
+  ['32767 / 2', 16383],
+  ['(-32767 - 1) / -1', -32768],
+  ['(-32767 - 1) / (b + 8)', -32768],
+  ['(-32767 - 1) % 10', -8],
+  ['5 / (-32767 - 1)', 0],
+  ['100 - a / 7 % 5 * 2', 96],
+  ['floor(a / f)', 29],
+  ['floor(f * g * 8)', -27],
+  ['floor(f / g * 100)', -67],
+  ['floor(g / 2 * 8)', -9],
+  ['floor(f % 1 * 4)', 2],
+  ['random(1)', 0],
+  ['random(0)', 0],
+  ['random(b)', 0],
   ['floor(f)', 1],
   ['floor(g)', -3],
   ['floor(f + g)', -1],
@@ -96,4 +118,29 @@ test.concurrent.each(chunks.map((c, i) => [i, c] as const))('conditions match, p
   const nes = await run(cases.map((_, i) => `r${i}`), code);
   const actual = cases.map(([source], i) => [source, nes.peek(`g_r${i}`)]);
   expect(actual).toEqual(cases.map(([source, v]) => [source, v ? 1 : 2]));
+});
+
+test('fixed products, quotients and remainders match', async () => {
+  const numbers = [0, 1, -1, 1.5, -2.25, 0.00390625, -0.00390625, 11.25, -11.3125, 100.5, -127.99609375, -128];
+  const pairs = numbers.flatMap((p) => numbers.map((q) => [p, q] as const));
+  const trunc = (v: number) => Math.trunc(v) & 0xffff;
+  const results = pairs.map(([p, q]) => [trunc(p * q * 256), q === 0 ? 0 : trunc((p / q) * 256), q === 0 ? 0 : ((p % q) * 256) & 0xffff]);
+  const size = 36; // pairs per ROM: globals hold 128 numbers
+  await Promise.all(
+    Array.from({ length: pairs.length / size }, async (_, part) => {
+      const mine = pairs.slice(part * size, (part + 1) * size);
+      const names = mine.flatMap((_, i) => ['m', 'd', 'r'].map((k) => `${k}${i}`));
+      const code = mine.map(([p, q], i) => `hspeed = ${p}; vspeed = ${q}; global.m${i} = hspeed * vspeed; global.d${i} = hspeed / vspeed; global.r${i} = hspeed % vspeed;`);
+      const p = project({
+        globals: names.map((name) => ({ name, type: 'fixed', initial: 0 })),
+        objects: { obj_a: object({ events: [{ on: 'create', actions: script(code.join('\n')) }] }) },
+        rooms: { room_a: room([{ object: 'obj_a', x: 0, y: 0 }]) },
+      });
+      const nes = await boot(p, 30);
+      const read = (name: string) => nes.peek(name) | (nes.peek(name, 1) << 8);
+      expect(mine.map((pair, i) => [pair, ['m', 'd', 'r'].map((k) => read(`g_${k}${i}`))])).toEqual(
+        mine.map((pair, i) => [pair, results[part * size + i]]),
+      );
+    }),
+  );
 });

@@ -15,6 +15,7 @@ test('a new project, and every kind of new resource, builds cleanly', () => {
   let p = newProject('Test');
   expect(checkForNes(p).diagnostics).toEqual([]);
   p = addResource(p, 'sprites', 'spr_a');
+  p = addResource(p, 'scripts', 'scr_a');
   p = addResource(p, 'tilesets', 'ts_a');
   p = addResource(p, 'objects', 'obj_a');
   p = addResource(p, 'rooms', 'room_a');
@@ -25,6 +26,7 @@ test('a new project, and every kind of new resource, builds cleanly', () => {
   expect(checkForNes(p).diagnostics).toEqual([]);
 });
 
+const repeat = (then: Action[]): Action => ({ do: 'repeat', times: '3', then });
 const say = (code: string): Action => ({ do: 'script', code });
 const when = (then: Action[], otherwise?: Action[]): Action => ({
   do: 'if',
@@ -35,7 +37,7 @@ const when = (then: Action[], otherwise?: Action[]): Action => ({
 /** Shows a tree compactly: a[b c|d] */
 const show = (list: Action[]): string =>
   list
-    .map((a) => (a.do === 'script' ? a.code : a.do === 'if' ? `[${show(a.then)}|${show(a.else ?? [])}]` : a.do))
+    .map((a) => (a.do === 'script' ? a.code : a.do === 'if' ? `[${show(a.then)}|${show(a.else ?? [])}]` : a.do === 'repeat' ? `(${show(a.then)})` : a.do))
     .join(' ');
 
 const tree = [say('a'), when([say('b'), say('c')], [say('d')]), say('e')];
@@ -55,6 +57,7 @@ test.each<[Path, Path, string]>([
 test('inserting and removing nested actions', () => {
   expect(show(insertAction([when([])], [0, 'else', 0], say('n')))).toBe('[|n]');
   expect(show(removeAction(tree, [1, 'then', 0]))).toBe('a [c|d] e');
+  expect(show(moveAction([say('a'), repeat([say('b'), say('c')])], [0], [1, 'then', 1]))).toBe('(b a c)');
 });
 
 test('pixel operations', () => {
