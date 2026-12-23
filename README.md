@@ -5,8 +5,8 @@ A desktop game maker, in the spirit of GameMaker 6 and 7, whose games are real N
 You make sprites, tiles, objects and rooms, describe behaviour with events and actions (or a small
 script language), and BitMaker compiles the lot into a `.nes` file for an emulator or a real console.
 
-**Status: early.** The compiler and NES runtime work for single-screen games. There is no editor
-yet; projects are folders of JSON. See the [roadmap](docs/roadmap.md).
+**Status: early.** You can make and play single-screen games in the editor. Scrolling, sound and text
+are next; see the [roadmap](docs/roadmap.md).
 
 ## Try it
 
@@ -17,11 +17,16 @@ pnpm install
 ```
 
 ```bash
-pnpm bitmaker play samples/coin-quest
+pnpm app
 ```
 
-`play` opens the ROM in Mesen; set `BITMAKER_EMULATOR` to use another emulator. Other commands are
-`check`, `build` and `shot` (screenshot).
+Then open `samples/coin-quest`, or start a new project. The first launch downloads Electron.
+
+There is also a command line: `pnpm bitmaker play samples/coin-quest` opens the ROM in Mesen (set
+`BITMAKER_EMULATOR` to use another emulator). Other commands are `check`, `build` and `shot`
+(screenshot).
+
+`pnpm package` makes an installer for the platform you are on, with cc65 included.
 
 ## How it fits together
 
@@ -32,6 +37,6 @@ pnpm bitmaker play samples/coin-quest
 | `packages/target-nes` | Hardware rules, graphics, code generation and the 6502 runtime |
 | `packages/emulator` | Headless emulator for tests and screenshots |
 | `packages/cli` | The `bitmaker` command |
-| `apps/desktop` | The Electron editor (planned) |
+| `apps/desktop` | The Electron editor |
 
 Start with [docs/architecture.md](docs/architecture.md). Released under the [MIT license](LICENSE).

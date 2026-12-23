@@ -4,6 +4,9 @@
  */
 import { z } from 'zod';
 
+// The editor's content security policy forbids generating code at run time.
+z.config({ jitless: true });
+
 export const FORMAT_VERSION = 1;
 
 /** Resource and variable names double as script identifiers. */

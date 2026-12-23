@@ -1,40 +1,65 @@
 # Desktop editor
 
-**Planned** for milestone 2. Nothing here is built.
+The Electron app in `apps/desktop`.
 
 ## Shape
 
-Like GameMaker 6/7: a resource tree on the left, editors opening in the main area, and a toolbar
-with Save, Check and Play. A panel along the bottom lists problems, and clicking one opens the
-resource at the right place. Budget meters are always visible.
+Like GameMaker 6/7: a resource tree on the left, editors in tabs in the main area, and a toolbar with
+Save, Undo, Redo, Open in emulator and Play. The bottom panel lists problems (click one to go to it)
+and shows how much of each NES limit is used. ROM bank sizes appear there after the first build.
 
 ## Editors
 
-| Editor | Must have |
+| Editor | Does |
 |---|---|
-| Sprite | Pencil, fill, select, frames with preview, NES palettes only |
-| Tileset | 16x16 blocks, palette and solid per block, shared tile count |
-| Palette | The NES's 64 colours; shows every resource using a palette |
-| Object | Sprite, variables, event list, action list with drag and drop, script editor |
-| Room | Paint blocks, place instances on a grid, camera and size, overlay for crowded scanlines |
-| Settings | Name, start room, globals |
+| Sprite | Pencil, fill, box, select and move, copy and paste, flip, shift; frames with a live preview |
+| Tileset | The same pixel tools on 16x16 blocks; palette and solid per block |
+| Palettes | The NES colours, and what uses each palette |
+| Object | Sprite, tile collision, variables, events, and nested actions placed by click or drag |
+| Room | Paint, fill and box for blocks; place and move instances with snapping; crowded scanlines striped |
+| Settings | Name, first room, global variables, external emulator |
 
-## Structure
+Cameras other than fixed are listed but disabled until milestone 3.
 
-- Electron, React and Vite, in `apps/desktop`.
-- Main process: files, `buildNesRom`, external emulator. Renderer: `contextIsolation` and `sandbox`
-  on, no Node access, typed preload bridge.
-- The open project is one immutable `Project` value. Every edit is a command, which gives undo and
-  redo across all editors.
-- `checkForNes` runs shortly after each edit. Do not re-implement its rules in the UI.
-- Renaming a resource updates every reference, including inside scripts, using the parser rather
-  than text search.
-- Action forms are generated from one description per action, so a new action does not need a new
-  form.
+## State
+
+- The open project is one immutable `Project` in `store.ts`. Every change goes through
+  `store.edit(label, change, merge?)`, which gives undo across all editors. `merge` joins quick edits
+  to the same thing, such as typing, into one step.
+- A drag is a local draft, committed when the pointer is released.
+- "Unsaved" means the project is not the same object as the last one saved, so undoing back to it
+  counts as saved.
+- Names and numbers apply on Enter or when focus leaves, and only if valid. Script and expressions
+  apply as you type, with problems shown beside the action.
+- Renames use `renameInProject`, which parses scripts, so only real references change.
+- Deleting a resource does not touch what used it. The problems list shows what to fix, and undo
+  brings it back.
+
+## Actions
+
+`actions.ts` describes each action's title, group and fields; the forms are generated from it. A new
+action needs an entry there and no new form. `actionTree.ts` holds the pure edits to nested lists.
+
+## Main process
+
+- It owns files, dialogs, builds and external emulators. `contextIsolation` and `sandbox` are on, and
+  navigation and new windows are blocked.
+- The renderer never passes a path to write to. Main remembers the open folder, `openRecent` only
+  accepts folders in its own list, and `writeProjectFiles` refuses unexpected file names.
+- Builds go to `<project>/build`, one at a time, and use what is on screen, saved or not.
 
 ## Play
 
-- **Built in:** runs the ROM with jsnes in a window, with keyboard and gamepad input.
-- **External:** opens the ROM in the configured emulator. Mesen is suggested for its accuracy.
+- **Built in:** jsnes in a dialog, at the console's 60.1 frames per second, with keyboard and gamepad.
+  No sound until milestone 4.
+- **External:** opens the ROM in the chosen emulator, or Mesen.
 
-cc65 ships inside the app, so users install nothing.
+## Packaging
+
+`pnpm package` bundles the app, copies this machine's ca65 and ld65 with their licence, and runs
+electron-builder. macOS works, with an ad-hoc signature that suits only the machine it was built on.
+**Planned:** tested Windows and Linux packages, release signing and an icon.
+
+## Planned
+
+Save as, script highlighting and completion, reordering blocks, and room previews in the tree.

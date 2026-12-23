@@ -2,7 +2,8 @@
 import { readdir, readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { expect, test } from 'vitest';
-import { loadProject, stringifyResource } from '@bitmaker/format';
+import { stringifyResource } from '@bitmaker/format';
+import { loadProject } from '@bitmaker/format/node';
 import { encodeAttributes, encodeTile, NES } from '@bitmaker/target-nes';
 
 const ROOT = new URL('..', import.meta.url).pathname;
@@ -23,10 +24,19 @@ test('packages only import the layers below them', async () => {
     for (const file of await readdir(dir, { recursive: true })) {
       if (!file.endsWith('.ts')) continue;
       const source = await readFile(join(dir, file), 'utf8');
-      const imports = [...source.matchAll(/from '@bitmaker\/([^']+)'/g)].map((m) => m[1]!);
+      const imports = [...source.matchAll(/from '@bitmaker\/([^'/]+)[^']*'/g)].map((m) => m[1]!);
       expect(imports.filter((i) => !allowed.includes(i)), `${name}/${file}`).toEqual([]);
       expect(source, `${name}/${file} must not reach into another package by path`).not.toMatch(/from '\.\.\/\.\.\//);
     }
+  }
+});
+
+test('the editor window stays in the browser sandbox', async () => {
+  const dir = join(ROOT, 'apps/desktop/src/renderer');
+  for (const file of await readdir(dir, { recursive: true })) {
+    if (!/\.tsx?$/.test(file)) continue;
+    const source = await readFile(join(dir, file), 'utf8');
+    expect(source, file).not.toMatch(/from '(node:|electron|@bitmaker\/[^']+\/node)/);
   }
 });
 

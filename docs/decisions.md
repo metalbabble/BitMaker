@@ -23,3 +23,7 @@ Newest last. To change one, add a new entry that says which it replaces.
    costs far less.
 10. **MIT licence, including the runtime.** The runtime is copied into every game, so before the first
     release decide whether to drop the attribution requirement for it (for example with 0BSD).
+11. **cc65 ships as separate programs beside the app.** It is zlib-licensed and needs only system
+    libraries. Each platform is packaged on that platform, using its own copy.
+12. **The editor checks the whole project after every edit.** It is simple and always right. If large
+    projects make typing feel slow, move the check to a worker before trying to make it incremental.

@@ -1,6 +1,6 @@
 # Testing
 
-`pnpm verify` runs everything. It must stay fast enough to run after every change.
+`pnpm verify` runs everything except the app test. It must stay fast enough to run after every change.
 
 | Tests | Prove |
 |---|---|
@@ -10,6 +10,8 @@
 | `coin-quest` | The sample game can be played |
 | `performance` | The engine keeps 60 fps at a fixed load |
 | `repository` | Layering, limits shared with assembly, sample formatting |
+| `project-editing` | Saving, loading, and renames that update scripts |
+| `editor-logic` | Undo, action lists, pixel tools, new resources |
 
 ## Writing a ROM test
 
@@ -20,6 +22,16 @@ by assembler label. Globals are `g_<name>`; instance fields are arrays indexed b
 - Test what a player or game author would notice, not the generated assembly.
 - Prefer putting many cases in one ROM; each build costs a few process launches.
 - Use `test.concurrent`: every `boot()` has its own temporary folder.
+
+## App test
+
+`pnpm test:app` starts the real Electron app twice with hidden windows. One run makes a game from
+nothing through the interface, plays it, saves it, then checks the saved game in the emulator. The
+other opens Coin Quest. Any console error fails the test.
+
+- `BITMAKER_SHOTS=<folder>` saves screenshots, including one at the moment of a failure.
+- `BITMAKER_APP=<executable>` tests a packaged app, with a PATH that has no cc65 on it.
+- Aim clicks at the middle of cells. The canvas size depends on the window.
 
 ## Second emulator
 

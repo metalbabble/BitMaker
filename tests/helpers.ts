@@ -3,7 +3,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { HeadlessNes } from '@bitmaker/emulator';
 import { formatDiagnostic, GameObject, type GameObjectInput, type Project } from '@bitmaker/format';
-import { buildNesRom } from '@bitmaker/target-nes';
+import { buildNesRom } from '@bitmaker/target-nes/node';
 
 const solid = (size: number, color: string) => Array.from({ length: size }, () => color.repeat(size));
 

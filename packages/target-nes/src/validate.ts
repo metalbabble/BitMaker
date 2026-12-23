@@ -1,7 +1,20 @@
 /** Hardware rules. The editor will run these as the user works, so keep them fast and pure. */
-import type { Diagnostic, Project } from '@bitmaker/format';
+import type { Diagnostic, Project, Room } from '@bitmaker/format';
 import type { Graphics } from './graphics.ts';
 import { NES } from './limits.ts';
+
+/** How many hardware sprites a room's starting layout puts on each screen line. */
+export function spritesPerLine(project: Project, room: Room): number[] {
+  const lines = new Array<number>(NES.screen.height).fill(0);
+  for (const instance of room.instances) {
+    const name = project.objects[instance.object]?.sprite;
+    const sprite = name ? project.sprites[name] : undefined;
+    if (!sprite) continue;
+    const end = Math.min(instance.y + sprite.height, lines.length);
+    for (let y = instance.y; y < end; y++) lines[y]! += sprite.width / 8;
+  }
+  return lines;
+}
 
 export function validateForNes(project: Project, graphics: Graphics): Diagnostic[] {
   const out: Diagnostic[] = [];
@@ -54,18 +67,12 @@ export function validateForNes(project: Project, graphics: Graphics): Diagnostic
     if (room.instances.length > NES.maxInstances) {
       report('error', 'too-many-instances', `${where}#instances`, `a room can hold ${NES.maxInstances} instances at once`);
     }
-    const perLine = new Array<number>(NES.screen.height).fill(0);
     room.instances.forEach((instance, i) => {
       if (instance.x >= NES.screen.width || instance.y >= NES.screen.height) {
         report('warning', 'off-screen', `${where}#instances[${i}]`, 'this instance starts off screen');
       }
-      const spriteName = project.objects[instance.object]?.sprite;
-      const sprite = spriteName ? project.sprites[spriteName] : undefined;
-      if (!sprite) return;
-      for (let y = instance.y; y < Math.min(instance.y + sprite.height, perLine.length); y++) {
-        perLine[y]! += sprite.width / 8;
-      }
     });
+    const perLine = spritesPerLine(project, room);
     const line = perLine.findIndex((n) => n > NES.spritesPerScanline);
     if (line >= 0) {
       report('warning', 'scanline-limit', where, `line ${line} starts with ${perLine[line]} hardware sprites; more than 8 will flicker`);

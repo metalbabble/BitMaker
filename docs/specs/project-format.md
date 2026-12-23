@@ -17,6 +17,8 @@ build/                output; not part of the project
   resource types, because scripts refer to them directly. Built-in script names are reserved.
 - Unknown fields are errors, so typing mistakes do not pass silently.
 - Files are saved by `stringifyResource`, so saving without changes produces no diff.
+- Saving writes only files that changed, and deletes only files the project itself used to have. Other
+  files in the folder are left alone.
 
 ## project.json
 

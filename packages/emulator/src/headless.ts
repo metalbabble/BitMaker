@@ -15,7 +15,7 @@ export type PadButton = keyof typeof BUTTONS;
 
 export const SCREEN = { width: 256, height: 240 } as const;
 
-/** Runs a ROM without a window, for tests and screenshots. */
+/** Runs a ROM without drawing it anywhere, for tests, screenshots and the editor's Play window. */
 export class HeadlessNes {
   /** 256x240 pixels, 0xRRGGBB. */
   readonly frame = new Uint32Array(SCREEN.width * SCREEN.height);
@@ -39,9 +39,17 @@ export class HeadlessNes {
 
   /** Runs whole video frames with these buttons held, then releases them. */
   run(frames: number, ...held: PadButton[]): void {
-    for (const b of held) this.nes.buttonDown(1, BUTTONS[b]);
+    for (const b of held) this.press(b);
     for (let i = 0; i < frames; i++) this.nes.frame();
-    for (const b of held) this.nes.buttonUp(1, BUTTONS[b]);
+    for (const b of held) this.release(b);
+  }
+
+  press(button: PadButton): void {
+    this.nes.buttonDown(1, BUTTONS[button]);
+  }
+
+  release(button: PadButton): void {
+    this.nes.buttonUp(1, BUTTONS[button]);
   }
 
   /** Reads CPU RAM by address or assembler label. */

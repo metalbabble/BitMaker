@@ -6,20 +6,20 @@ import { promisify } from 'node:util';
 import { linkerConfig } from './linker.ts';
 
 const run = promisify(execFile);
-const RUNTIME = fileURLToPath(new URL('../runtime/', import.meta.url));
 const RUNTIME_SOURCES = ['core', 'instances', 'sprites'];
 
 export class ToolchainError extends Error {}
 
-/** Folder holding ca65 and ld65: BITMAKER_CC65, or empty to use PATH. */
-function tool(name: string): string {
-  const dir = process.env['BITMAKER_CC65'];
-  return dir ? join(dir, name) : name;
+export interface Toolchain {
+  /** Folder holding ca65 and ld65. Defaults to BITMAKER_CC65, then PATH. */
+  cc65Dir?: string | undefined;
+  /** Folder holding the runtime's assembly source. The packaged app keeps its own copy. */
+  runtimeDir?: string | undefined;
 }
 
-async function invoke(name: string, args: string[]): Promise<void> {
+async function invoke(dir: string | undefined, name: string, args: string[]): Promise<void> {
   try {
-    await run(tool(name), args);
+    await run(dir ? join(dir, name) : name, args);
   } catch (e) {
     const error = e as NodeJS.ErrnoException & { stderr?: string };
     if (error.code === 'ENOENT') {
@@ -38,15 +38,17 @@ export interface LinkedRom {
 }
 
 /** Assembles generated code with the runtime. Intermediate files stay in `workDir`. */
-export async function assemble(asm: string, workDir: string): Promise<LinkedRom> {
+export async function assemble(asm: string, workDir: string, toolchain: Toolchain = {}): Promise<LinkedRom> {
+  const cc65 = toolchain.cc65Dir ?? process.env['BITMAKER_CC65'];
+  const runtime = toolchain.runtimeDir ?? fileURLToPath(new URL('../runtime/', import.meta.url));
   await mkdir(workDir, { recursive: true });
   const at = (file: string) => join(workDir, file);
   await writeFile(at('game.s'), asm);
   await writeFile(at('nes.cfg'), linkerConfig());
 
-  const sources = [...RUNTIME_SOURCES.map((n) => [n, join(RUNTIME, `${n}.s`)] as const), ['game', at('game.s')] as const];
-  await Promise.all(sources.map(([name, path]) => invoke('ca65', ['-g', '-I', RUNTIME, '-o', at(`${name}.o`), path])));
-  await invoke('ld65', [
+  const sources = [...RUNTIME_SOURCES.map((n) => [n, join(runtime, `${n}.s`)] as const), ['game', at('game.s')] as const];
+  await Promise.all(sources.map(([name, path]) => invoke(cc65, 'ca65', ['-g', '-I', runtime, '-o', at(`${name}.o`), path])));
+  await invoke(cc65, 'ld65', [
     ...['-C', at('nes.cfg'), '-o', at('game.nes'), '-m', at('game.map'), '-Ln', at('game.lbl'), '--dbgfile', at('game.dbg')],
     ...sources.map(([name]) => at(`${name}.o`)),
   ]);

@@ -8,7 +8,8 @@ export type BinaryOp = '+' | '-' | '*' | '==' | '!=' | '<' | '<=' | '>' | '>=' |
 
 export type Expr =
   | { kind: 'number'; value: number; fixed: boolean; pos: Pos }
-  | { kind: 'name'; scope: 'self' | 'other' | 'global'; name: string; pos: Pos }
+  /** `namePos` is where the name itself starts, after any `other.` or `global.`. */
+  | { kind: 'name'; scope: 'self' | 'other' | 'global'; name: string; pos: Pos; namePos: Pos }
   | { kind: 'unary'; op: '-' | '!'; operand: Expr; pos: Pos }
   | { kind: 'binary'; op: BinaryOp; left: Expr; right: Expr; pos: Pos }
   | CallExpr;

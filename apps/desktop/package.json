@@ -1,0 +1,31 @@
+{
+  "name": "@bitmaker/desktop",
+  "productName": "BitMaker",
+  "version": "0.0.1",
+  "description": "Make NES games with sprites, objects, rooms and events",
+  "private": true,
+  "type": "module",
+  "license": "MIT",
+  "main": "dist/main/main.js",
+  "devDependencies": {
+    "@bitmaker/compiler": "workspace:*",
+    "@bitmaker/emulator": "workspace:*",
+    "@bitmaker/format": "workspace:*",
+    "@bitmaker/target-nes": "workspace:*",
+    "@types/react": "^19.3.4",
+    "@types/react-dom": "^19.3.0",
+    "@vitejs/plugin-react": "^6.4.0",
+    "electron": "^45.8.2",
+    "electron-builder": "^26.18.0",
+    "playwright-core": "^1.66.1",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
+    "vite": "^8.4.5"
+  },
+  "scripts": {
+    "build": "node scripts/build.ts",
+    "start": "node scripts/build.ts && electron .",
+    "test:app": "node scripts/build.ts && node --disable-warning=ExperimentalWarning tests/app.ts",
+    "package": "node scripts/build.ts && node scripts/vendor-cc65.ts && electron-builder --publish never"
+  }
+}

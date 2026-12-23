@@ -1,6 +1,6 @@
 /** Plays the sample game. */
 import { expect, test } from 'vitest';
-import { loadProject } from '@bitmaker/format';
+import { loadProject } from '@bitmaker/format/node';
 import { boot, slotsOf } from './helpers.ts';
 
 const COIN = 1;

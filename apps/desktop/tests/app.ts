@@ -1,0 +1,268 @@
+/**
+ * Drives the real Electron app: makes a game from nothing, plays, saves and reopens it.
+ * Run with `pnpm test:app`. Set BITMAKER_SHOTS to a folder to keep screenshots.
+ */
+import assert from 'node:assert/strict';
+import { cp, mkdtemp, rm } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { HeadlessNes } from '@bitmaker/emulator';
+import { loadProject } from '@bitmaker/format/node';
+import { buildNesRom } from '@bitmaker/target-nes/node';
+import electronPath from 'electron';
+import { _electron, type ElectronApplication, type Page } from 'playwright-core';
+
+const appDir = fileURLToPath(new URL('..', import.meta.url));
+const work = await mkdtemp(join(tmpdir(), 'bitmaker-app-'));
+const shots = process.env['BITMAKER_SHOTS'];
+/** Run against a packaged app instead of the development build. */
+const packaged = process.env['BITMAKER_APP'];
+
+async function launch(userData: string): Promise<{ app: ElectronApplication; page: Page; problems: string[] }> {
+  const app = await _electron.launch({
+    executablePath: packaged ?? (electronPath as unknown as string),
+    args: [...(packaged ? [] : [appDir]), `--user-data-dir=${join(work, userData)}`],
+    // A packaged app must not need tools from PATH.
+    env: { ...process.env, BITMAKER_HIDDEN: '1', ...(packaged && { PATH: '/usr/bin:/bin' }) } as Record<string, string>,
+    timeout: 8_000,
+  });
+  const page = await app.firstWindow();
+  page.setDefaultTimeout(5_000);
+  const problems: string[] = [];
+  page.on('console', (m) => {
+    // This test reads the Play canvas back, which Chromium comments on.
+    if (m.text().includes('willReadFrequently')) return;
+    if (m.type() === 'error' || m.type() === 'warning') problems.push(m.text());
+  });
+  page.on('pageerror', (e) => problems.push(e.message));
+  return { app, page, problems };
+}
+
+const answerDialog = (app: ElectronApplication, method: 'showSaveDialog' | 'showOpenDialog', path: string) =>
+  app.evaluate(
+    ({ dialog }, [name, p]) => {
+      (dialog as unknown as Record<string, unknown>)[name!] = async () => ({ canceled: false, filePath: p, filePaths: [p] });
+    },
+    [method, path] as const,
+  );
+const command = (app: ElectronApplication, name: string) =>
+  app.evaluate(({ BrowserWindow }, n) => BrowserWindow.getAllWindows()[0]!.webContents.send('command', n), name);
+
+const shot = async (page: Page, name: string) => {
+  if (shots) await page.screenshot({ path: join(shots, `${name}.png`) });
+};
+const button = (page: Page, name: string, exact = true) => page.getByRole('button', { name, exact });
+
+async function drag(page: Page, testId: string, from: [number, number], to: [number, number]) {
+  const box = (await page.getByTestId(testId).boundingBox())!;
+  await page.mouse.move(box.x + from[0], box.y + from[1]);
+  await page.mouse.down();
+  await page.mouse.move(box.x + to[0], box.y + to[1], { steps: 4 });
+  await page.mouse.up();
+}
+
+async function rename(page: Page, kind: string, name: string) {
+  const input = page.getByLabel(`Name of this ${kind}`);
+  await input.fill(name);
+  await input.press('Enter');
+  await page.locator('.tree-item[aria-current=true]', { hasText: name }).waitFor();
+}
+
+/** A hash of the Play window's picture. */
+const picture = (page: Page) =>
+  page.getByTestId('play-screen').evaluate((c) => {
+    const { data } = (c as HTMLCanvasElement).getContext('2d')!.getImageData(0, 0, 256, 240);
+    let hash = 0;
+    const colors = new Set<number>();
+    for (let i = 0; i < data.length; i += 4) {
+      const p = (data[i]! << 16) | (data[i + 1]! << 8) | data[i + 2]!;
+      colors.add(p);
+      hash = (hash * 31 + p) | 0;
+    }
+    return { hash, colors: colors.size };
+  });
+
+async function makeGameFromNothing() {
+  const dir = join(work, 'My Game');
+  const { app, page, problems } = await launch('user-1');
+  try {
+    await answerDialog(app, 'showSaveDialog', dir);
+    await button(page, 'New project').click();
+    await page.getByText('None. Your game is ready to play.').waitFor();
+
+    // Sprites
+    await button(page, 'Add sprite').click();
+    await rename(page, 'sprite', 'spr_hero');
+    await button(page, 'Colour 2').click();
+    await button(page, 'Fill').click();
+    await page.getByTestId('pixel-surface').click();
+    await button(page, 'Pencil').click();
+    await button(page, 'Colour 3').click();
+    await drag(page, 'pixel-surface', [100, 100], [240, 100]);
+    await button(page, 'Add frame').click();
+    await button(page, 'Frame 2').waitFor();
+    await button(page, 'Add sprite').click();
+    await rename(page, 'sprite', 'spr_gem');
+    await page.getByLabel('Width').selectOption('8');
+    await page.getByLabel('Height').selectOption('8');
+    await button(page, 'Fill').click();
+    await page.getByTestId('pixel-surface').click();
+    await button(page, 'Palette 1').click();
+
+    // Undo reaches the picture, and redo brings it back
+    const undoable = page.locator('.toolbar').getByRole('button', { name: 'Undo' });
+    assert.equal(await undoable.getAttribute('title'), 'Undo: Change palette');
+    await command(app, 'undo');
+    await page.waitForFunction(() => document.querySelector('.toolbar button[title="Undo: Fill"]'));
+    await command(app, 'redo');
+    await page.waitForFunction(() => document.querySelector('.toolbar button[title="Undo: Change palette"]'));
+
+    // A global variable
+    await button(page, 'Settings').click();
+    await button(page, 'Add variable').click();
+    await page.getByLabel('Variable name').fill('score');
+    await page.getByLabel('Variable name').press('Enter');
+
+    // Objects
+    await button(page, 'Add object').click();
+    await rename(page, 'object', 'obj_gem');
+    await page.getByLabel('Sprite', { exact: true }).selectOption('spr_gem');
+    await button(page, 'Add object').click();
+    await rename(page, 'object', 'obj_hero');
+    await page.getByLabel('Sprite', { exact: true }).selectOption('spr_hero');
+    await page.getByLabel('Stop at solid blocks').check();
+    await page.getByLabel('New event').selectOption('step');
+    await button(page, 'Add event').click();
+    await button(page, 'Run script').click();
+    const code = page.getByLabel('Script', { exact: true });
+
+    // A mistake shows up beside the action and in the problem list
+    await code.fill('hspeed = 0;\nif (button_held(btn_right)) { hspeeed = 1.5; }');
+    await page.locator('.action .problem-text', { hasText: "Line 2: obj_hero has no variable 'hspeeed'" }).waitFor();
+    await page.locator('.problem', { hasText: 'obj_hero' }).waitFor();
+    await shot(page, 'object-error');
+    await code.fill('hspeed = 0;\nif (button_held(btn_right)) { hspeed = 1.5; }');
+    await page.getByText('None. Your game is ready to play.').waitFor();
+
+    // Collision, with actions placed by drag and drop, one inside another
+    await page.getByLabel('New event').selectOption('collision');
+    await page.getByLabel('Other object').selectOption('obj_gem');
+    await button(page, 'Add event').click();
+    await button(page, 'If').dragTo(page.getByTestId('drop-actions[0]'));
+    await page.getByLabel('Condition').fill('global.score < 9');
+    await button(page, 'Set variable').dragTo(page.getByTestId('drop-actions[0].then[0]'));
+    await page.getByTestId('action-actions[0].then[0]').getByLabel('Value').fill('1');
+    await page.getByTestId('action-actions[0].then[0]').getByLabel('Add').check();
+    await button(page, 'Destroy instance').dragTo(page.getByTestId('drop-actions[0]'));
+    await page.getByLabel('Which').selectOption('other');
+    // Move it after the If with the keyboard-friendly button
+    await page.getByTestId('action-actions[0]').getByRole('button', { name: 'Move down' }).click();
+    await page.getByTestId('action-actions[1]').getByText('Destroy instance').waitFor();
+    await shot(page, 'object');
+
+    // The room: a wall to stop at, a hero and two gems
+    await page.locator('.tree-item', { hasText: 'room_start' }).click();
+    await button(page, 'Box').click();
+    await button(page, 'wall').click();
+    // Aim for the middle of cells: the size on screen depends on the window.
+    const roomScale = (await page.getByTestId('room-surface').boundingBox())!.width / 256;
+    await drag(page, 'room-surface', [168 * roomScale, 8 * roomScale], [168 * roomScale, 232 * roomScale]); // column 10
+    await page.getByRole('group', { name: 'Layer' }).getByRole('button', { name: 'Objects' }).click();
+    await button(page, 'obj_hero').last().click();
+    const room = page.getByTestId('room-surface');
+    await room.click({ position: { x: 34 * roomScale, y: 98 * roomScale } });
+    await button(page, 'obj_gem').last().click();
+    await room.click({ position: { x: 82 * roomScale, y: 98 * roomScale } });
+    await room.click({ position: { x: 122 * roomScale, y: 106 * roomScale } });
+    await page.getByText('3 of 24 instances placed').waitFor();
+    await shot(page, 'room');
+
+    // Renaming an object updates the events that mention it
+    await page.locator('.tree-item', { hasText: 'obj_gem' }).click();
+    await rename(page, 'object', 'obj_jewel');
+    await page.getByText('None. Your game is ready to play.').waitFor();
+
+    // Play it
+    await button(page, 'Play').click();
+    await page.getByTestId('play-screen').waitFor();
+    await page.waitForTimeout(400);
+    const before = await picture(page);
+    assert.ok(before.colors >= 4, `expected a picture, got ${before.colors} colours`);
+    await page.keyboard.down('ArrowRight');
+    await page.waitForTimeout(400);
+    await shot(page, 'play');
+    await page.keyboard.up('ArrowRight');
+    assert.notEqual((await picture(page)).hash, before.hash, 'the picture should change while moving');
+    await page.keyboard.press('Escape');
+    await page.getByTestId('play-screen').waitFor({ state: 'detached' });
+
+    await command(app, 'save');
+    await page.waitForFunction(() => !document.title.includes('edited'));
+    assert.deepEqual(problems, [], 'the app logged problems');
+  } catch (e) {
+    await shot(page, 'failure');
+    throw e;
+  } finally {
+    await app.close();
+  }
+
+  // What was saved is a real game: the hero collects both gems and stops at the wall.
+  const { project, diagnostics } = await loadProject(dir);
+  assert.deepEqual(diagnostics, []);
+  assert.deepEqual(Object.keys(project!.objects), ['obj_hero', 'obj_jewel']);
+  const { output } = await buildNesRom(project!, join(work, 'check'));
+  const nes = new HeadlessNes(output!.rom, output!.symbols);
+  nes.run(10);
+  nes.run(150, 'right');
+  assert.equal(nes.peek('g_score'), 2);
+  const hero = Array.from({ length: 24 }, (_, i) => i).find((i) => nes.peek('i_type', i) === 1)!;
+  const x = nes.peek('i_x_lo', hero);
+  assert.ok(x > 142 && x <= 144, `the hero should stop at the wall, not at ${x}`);
+}
+
+async function openTheSample() {
+  const dir = join(work, 'coin-quest');
+  await cp(join(appDir, '../../samples/coin-quest'), dir, { recursive: true, filter: (f) => !f.endsWith('/build') });
+  const { app, page, problems } = await launch('user-2');
+  try {
+    await answerDialog(app, 'showOpenDialog', dir);
+    await button(page, 'Open project').click();
+    for (const [name, wait] of [
+      ['room_garden', 'room-surface'],
+      ['spr_hero', 'pixel-surface'],
+      ['ts_garden', 'pixel-surface'],
+    ] as const) {
+      await page.locator('.tree-item', { hasText: name }).click();
+      await page.getByTestId(wait).waitFor();
+      await shot(page, `sample-${name}`);
+    }
+    await page.locator('.tree-item', { hasText: 'Palettes' }).click();
+    await shot(page, 'sample-palettes');
+    await page.locator('.tree-item', { hasText: 'obj_hero' }).click();
+    await page.locator('.event-list').getByRole('button', { name: 'Collision with obj_coin' }).click();
+    await shot(page, 'sample-object');
+    if (shots) {
+      await page.emulateMedia({ colorScheme: 'dark' });
+      await shot(page, 'sample-object-dark');
+    }
+    // Looking around must not count as editing.
+    assert.equal(await page.title(), 'Coin Quest – BitMaker');
+    assert.deepEqual(problems, [], 'the app logged problems');
+  } catch (e) {
+    await shot(page, 'failure-sample');
+    throw e;
+  } finally {
+    await app.close();
+  }
+}
+
+try {
+  const results = await Promise.allSettled([makeGameFromNothing(), openTheSample()]);
+  const failures = results.flatMap((r) => (r.status === 'rejected' ? [r.reason] : []));
+  for (const f of failures) console.error(f);
+  if (failures.length) process.exitCode = 1;
+  else console.log('App tests passed');
+} finally {
+  await rm(work, { recursive: true, force: true });
+}

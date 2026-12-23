@@ -15,7 +15,8 @@ Work in this order; each step gives the next something to check against.
 3. **NES code.** Handle new IR in `packages/target-nes/src/codegen.ts`. Put anything longer than a few
    instructions in a runtime routine that keeps X, and declare it in `runtime/bitmaker.inc`.
 4. **Action.** Add it to `Action` in `packages/format/src/schema.ts` (both the type and the schema) and
-   lower it to the script function in `packages/compiler/src/lower.ts`. For an event, extend
+   lower it to the script function in `packages/compiler/src/lower.ts`. Describe its form in
+   `apps/desktop/src/renderer/actions.ts`, and update `rename.ts` if it holds names or expressions. For an event, extend
    `GameEvent`, `compile.ts` and the dispatch tables.
 5. **Tests.** A ROM test in `tests/runtime.test.ts` for the behaviour, and a case in
    `tests/compiler.test.ts` for each mistake a user can make.

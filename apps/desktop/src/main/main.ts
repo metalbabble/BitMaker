@@ -1,0 +1,237 @@
+import { readdir } from 'node:fs/promises';
+import { basename, join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { launchEmulator } from '@bitmaker/emulator/node';
+import { parseProject, type ProjectFiles } from '@bitmaker/format';
+import { readProjectFiles, writeProjectFiles } from '@bitmaker/format/node';
+import { buildNesRom, type Toolchain } from '@bitmaker/target-nes/node';
+import { app, BrowserWindow, dialog, ipcMain, Menu, type MenuItemConstructorOptions } from 'electron';
+import type { Bridge, BuildReply, Command, METHODS, OpenedProject } from '../shared/bridge.ts';
+import { SettingsStore } from './settings.ts';
+
+const here = fileURLToPath(new URL('.', import.meta.url));
+/** Set by the automated app test so no window appears on the developer's screen. */
+const hidden = process.env['BITMAKER_HIDDEN'] === '1';
+
+const toolchain: Toolchain = app.isPackaged
+  ? { cc65Dir: join(process.resourcesPath, 'cc65'), runtimeDir: join(process.resourcesPath, 'runtime') }
+  : { runtimeDir: join(app.getAppPath(), '../../packages/target-nes/runtime') };
+
+const settings = new SettingsStore(join(app.getPath('userData'), 'settings.json'));
+
+/** The folder open in the editor, and its files as last read or written. */
+let current: OpenedProject | null = null;
+let window: BrowserWindow | null = null;
+let unsaved = false;
+
+function open(dir: string, files: ProjectFiles): OpenedProject {
+  current = { dir, files };
+  return current;
+}
+
+async function read(dir: string): Promise<OpenedProject> {
+  const files = await readProjectFiles(dir);
+  if (!files['project.json']) throw new Error(`There is no BitMaker project in ${dir}`);
+  await settings.addRecent(dir);
+  return open(dir, files);
+}
+
+let building: Promise<unknown> = Promise.resolve();
+
+/** Builds one at a time, because they share the project's build folder. */
+function build(files: ProjectFiles): Promise<BuildReply & { path: string }> {
+  const run = async () => {
+    if (!current) throw new Error('No project is open');
+    const { project, diagnostics } = parseProject(files);
+    const dir = join(current.dir, 'build');
+    const path = join(dir, 'game.nes');
+    if (!project) return { rom: null, diagnostics, budgets: [], path };
+    const result = await buildNesRom(project, dir, toolchain);
+    return { rom: result.output?.rom ?? null, diagnostics: result.diagnostics, budgets: result.budgets, path };
+  };
+  const next = building.then(run, run);
+  building = next;
+  return next;
+}
+
+const handlers: Pick<Bridge, (typeof METHODS)[number]> = {
+  recent: async () => settings.current.recent,
+
+  chooseNew: async () => {
+    const { filePath, canceled } = await dialog.showSaveDialog(window!, {
+      title: 'New project',
+      buttonLabel: 'Create',
+      nameFieldLabel: 'Project folder:',
+      defaultPath: 'My Game',
+    });
+    if (canceled || !filePath) return null;
+    const existing = await readdir(filePath).catch(() => []);
+    if (existing.some((f) => f !== '.DS_Store')) throw new Error(`${basename(filePath)} already has files in it. Choose a new folder.`);
+    open(filePath, {});
+    return filePath;
+  },
+
+  open: async () => {
+    const { filePaths } = await dialog.showOpenDialog(window!, {
+      title: 'Open project',
+      message: 'Choose a BitMaker project folder',
+      properties: ['openDirectory'],
+    });
+    return filePaths[0] ? read(filePaths[0]) : null;
+  },
+
+  openRecent: async (dir) => {
+    if (!settings.current.recent.includes(dir)) throw new Error('That project is not in the recent list');
+    try {
+      return await read(dir);
+    } catch (e) {
+      await settings.update({ recent: settings.current.recent.filter((r) => r !== dir) });
+      throw e;
+    }
+  },
+
+  save: async (files) => {
+    if (!current) throw new Error('No project is open');
+    const { dir, files: previous } = current;
+    await writeProjectFiles(dir, files, previous);
+    open(dir, files);
+    await settings.addRecent(dir);
+  },
+
+  build: async (files) => {
+    const { path: _, ...reply } = await build(files);
+    return reply;
+  },
+
+  playExternal: async (files) => {
+    const { path, ...reply } = await build(files);
+    if (reply.rom) await launchEmulator(path, settings.current.emulator ?? undefined);
+    return reply;
+  },
+
+  chooseEmulator: async () => {
+    const { filePaths } = await dialog.showOpenDialog(window!, {
+      title: 'Choose an emulator',
+      message: 'Choose the emulator to open games in',
+      ...(process.platform === 'darwin' && { defaultPath: '/Applications' }),
+      properties: ['openFile'],
+    });
+    if (!filePaths[0]) return null;
+    await settings.update({ emulator: filePaths[0] });
+    return basename(filePaths[0]).replace(/\.(app|exe)$/, '');
+  },
+};
+
+function menu(): Menu {
+  const send = (command: Command) => () => window?.webContents.send('command', command);
+  const mac = process.platform === 'darwin';
+  const template: MenuItemConstructorOptions[] = [
+    ...(mac ? [{ role: 'appMenu' as const }] : []),
+    {
+      label: 'File',
+      submenu: [
+        { label: 'New Project…', accelerator: 'CmdOrCtrl+N', click: send('new') },
+        { label: 'Open Project…', accelerator: 'CmdOrCtrl+O', click: send('open') },
+        { type: 'separator' },
+        { label: 'Save', accelerator: 'CmdOrCtrl+S', click: send('save') },
+        { type: 'separator' },
+        { role: mac ? 'close' : 'quit' },
+      ],
+    },
+    {
+      label: 'Edit',
+      submenu: [
+        { label: 'Undo', accelerator: 'CmdOrCtrl+Z', click: send('undo') },
+        { label: 'Redo', accelerator: 'CmdOrCtrl+Shift+Z', click: send('redo') },
+        { type: 'separator' },
+        { role: 'cut' },
+        { role: 'copy' },
+        { role: 'paste' },
+        { role: 'selectAll' },
+      ],
+    },
+    {
+      label: 'Game',
+      submenu: [
+        { label: 'Play', accelerator: 'F5', click: send('play') },
+        { label: 'Open in Emulator', accelerator: 'F6', click: send('play-external') },
+        { label: 'Choose Emulator…', click: () => void handlers.chooseEmulator() },
+      ],
+    },
+    {
+      label: 'View',
+      submenu: [
+        { role: 'resetZoom' },
+        { role: 'zoomIn' },
+        { role: 'zoomOut' },
+        { type: 'separator' },
+        { role: 'togglefullscreen' },
+        { role: 'toggleDevTools' },
+      ],
+    },
+    { role: 'windowMenu' },
+  ];
+  return Menu.buildFromTemplate(template);
+}
+
+function createWindow(): void {
+  const created = new BrowserWindow({
+    width: 1360,
+    height: 880,
+    minWidth: 960,
+    minHeight: 620,
+    show: !hidden,
+    webPreferences: {
+      preload: join(here, '../preload/preload.cjs'),
+      contextIsolation: true,
+      sandbox: true,
+      nodeIntegration: false,
+      backgroundThrottling: !hidden,
+    },
+  });
+  window = created;
+  current = null;
+  unsaved = false;
+  created.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
+  created.webContents.on('will-navigate', (event) => event.preventDefault());
+  created.on('close', (event) => {
+    if (!unsaved) return;
+    event.preventDefault();
+    const choice = dialog.showMessageBoxSync(created, {
+      type: 'warning',
+      message: 'Save your changes before closing?',
+      detail: 'Your changes will be lost if you don’t save them.',
+      buttons: ['Save', 'Cancel', 'Don’t Save'],
+      defaultId: 0,
+      cancelId: 1,
+    });
+    if (choice === 0) created.webContents.send('command', 'save-and-close' satisfies Command);
+    if (choice === 2) created.destroy();
+  });
+  created.on('closed', () => {
+    window = null;
+  });
+  void created.loadFile(join(here, '../renderer/index.html'));
+}
+
+for (const [name, handler] of Object.entries(handlers)) {
+  ipcMain.handle(name, (_, ...args: unknown[]) => (handler as (...a: unknown[]) => unknown)(...args));
+}
+ipcMain.on('unsaved', (_, value: boolean) => {
+  unsaved = value;
+  window?.setDocumentEdited(value);
+});
+
+app.on('window-all-closed', () => {
+  if (process.platform !== 'darwin') app.quit();
+});
+app.on('activate', () => {
+  if (!window) createWindow();
+});
+
+// Not a top-level await: Electron only becomes ready once this module has finished loading.
+void app.whenReady().then(async () => {
+  await settings.load();
+  Menu.setApplicationMenu(menu());
+  createWindow();
+});

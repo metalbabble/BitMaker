@@ -4,7 +4,7 @@ import type { Expr, Pos, Stmt } from './ast.ts';
 import { parseExpression, parseScript, ScriptError } from './parser.ts';
 
 const START: Pos = { line: 1, column: 1 };
-const name = (text: string): Expr => ({ kind: 'name', scope: 'self', name: text, pos: START });
+const name = (text: string): Expr => ({ kind: 'name', scope: 'self', name: text, pos: START, namePos: START });
 const number = (value: number): Expr => ({ kind: 'number', value, fixed: false, pos: START });
 const call = (fn: string, ...args: Expr[]): Stmt => ({
   kind: 'call',

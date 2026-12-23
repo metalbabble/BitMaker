@@ -1,10 +1,12 @@
-import { spawn } from 'node:child_process';
 import { copyFile, mkdir, writeFile } from 'node:fs/promises';
 import { dirname, join, resolve } from 'node:path';
 import { parseArgs } from 'node:util';
-import { encodePng, HeadlessNes, SCREEN } from '@bitmaker/emulator';
-import { formatDiagnostic, hasErrors, loadProject, type Diagnostic } from '@bitmaker/format';
-import { buildNesRom, checkForNes, ToolchainError, type Budget } from '@bitmaker/target-nes';
+import { HeadlessNes, SCREEN } from '@bitmaker/emulator';
+import { encodePng, launchEmulator } from '@bitmaker/emulator/node';
+import { formatDiagnostic, hasErrors, type Diagnostic } from '@bitmaker/format';
+import { loadProject } from '@bitmaker/format/node';
+import { checkForNes, type Budget } from '@bitmaker/target-nes';
+import { buildNesRom, ToolchainError } from '@bitmaker/target-nes/node';
 
 const USAGE = `Usage: pnpm bitmaker <command> <project folder> [options]
 
@@ -20,23 +22,6 @@ function report(diagnostics: Diagnostic[], budgets: Budget[] = []): void {
     const percent = Math.round((b.used / b.limit) * 100);
     console.log(`${b.label.padEnd(18)} ${String(b.used).padStart(6)} / ${b.limit} ${b.unit} (${percent}%)`);
   }
-}
-
-function openEmulator(rom: string): Promise<void> {
-  const custom = process.env['BITMAKER_EMULATOR'];
-  const [command, args] = custom
-    ? [custom, [rom]]
-    : process.platform === 'darwin'
-      ? ['open', ['-a', 'Mesen', rom]]
-      : ['Mesen', [rom]];
-  return new Promise((done, fail) => {
-    const child = spawn(command, args as string[], { detached: true, stdio: 'ignore' });
-    child.once('error', () => fail(new Error(`could not start '${command}'; set BITMAKER_EMULATOR to an emulator`)));
-    child.once('spawn', () => {
-      child.unref();
-      done();
-    });
-  });
 }
 
 async function main(): Promise<number> {
@@ -69,7 +54,7 @@ async function main(): Promise<number> {
   const rom = join(buildDir, 'game.nes');
   console.log(`Built ${rom} (${result.output.rom.length} bytes)`);
 
-  if (command === 'play') await openEmulator(rom);
+  if (command === 'play') await launchEmulator(rom, process.env['BITMAKER_EMULATOR']);
   if (command === 'build' && values.out) {
     await mkdir(dirname(resolve(values.out)), { recursive: true });
     await copyFile(rom, values.out);

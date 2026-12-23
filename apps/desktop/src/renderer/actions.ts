@@ -1,0 +1,90 @@
+/** How each action looks in the editor. The form is generated from `fields`. */
+import type { Action, Project } from '@bitmaker/format';
+
+export type FieldKind = 'expression' | 'condition' | 'variable' | 'code' | 'object' | 'room' | 'flag' | 'alarm' | 'target';
+
+export interface ActionInfo<A extends Action = Action> {
+  title: string;
+  hint: string;
+  group: 'Motion' | 'Instances' | 'Logic' | 'Game';
+  create(project: Project): A;
+  fields: { key: Exclude<keyof A & string, 'do' | 'then' | 'else'>; label: string; kind: FieldKind }[];
+}
+
+const first = (record: Record<string, unknown>) => Object.keys(record)[0] ?? '';
+
+export const ACTIONS: { [K in Action['do']]: ActionInfo<Extract<Action, { do: K }>> } = {
+  set_motion: {
+    title: 'Set speed',
+    hint: 'Pixels per frame. Negative is left or up.',
+    group: 'Motion',
+    create: () => ({ do: 'set_motion', hspeed: '0', vspeed: '0' }),
+    fields: [
+      { key: 'hspeed', label: 'Horizontal', kind: 'expression' },
+      { key: 'vspeed', label: 'Vertical', kind: 'expression' },
+    ],
+  },
+  create_instance: {
+    title: 'Create instance',
+    hint: 'Adds an object to the room.',
+    group: 'Instances',
+    create: (p) => ({ do: 'create_instance', object: first(p.objects), x: 'x', y: 'y' }),
+    fields: [
+      { key: 'object', label: 'Object', kind: 'object' },
+      { key: 'x', label: 'X', kind: 'expression' },
+      { key: 'y', label: 'Y', kind: 'expression' },
+    ],
+  },
+  destroy_instance: {
+    title: 'Destroy instance',
+    hint: 'Removes this instance, or the other one in a collision.',
+    group: 'Instances',
+    create: () => ({ do: 'destroy_instance', target: 'self' }),
+    fields: [{ key: 'target', label: 'Which', kind: 'target' }],
+  },
+  set_variable: {
+    title: 'Set variable',
+    hint: 'Changes a variable. Tick "add" to add to it.',
+    group: 'Logic',
+    create: (p) => ({ do: 'set_variable', variable: p.globals[0] ? `global.${p.globals[0].name}` : 'x', value: '0' }),
+    fields: [
+      { key: 'variable', label: 'Variable', kind: 'variable' },
+      { key: 'value', label: 'Value', kind: 'expression' },
+      { key: 'relative', label: 'Add', kind: 'flag' },
+    ],
+  },
+  if: {
+    title: 'If',
+    hint: 'Runs the actions inside only when the condition is true.',
+    group: 'Logic',
+    create: () => ({ do: 'if', condition: 'x > 0', then: [] }),
+    fields: [{ key: 'condition', label: 'Condition', kind: 'condition' }],
+  },
+  set_alarm: {
+    title: 'Set alarm',
+    hint: 'Runs the alarm event later. 60 frames is one second; 0 cancels.',
+    group: 'Logic',
+    create: () => ({ do: 'set_alarm', alarm: 0, frames: '60' }),
+    fields: [
+      { key: 'alarm', label: 'Alarm', kind: 'alarm' },
+      { key: 'frames', label: 'Frames', kind: 'expression' },
+    ],
+  },
+  script: {
+    title: 'Run script',
+    hint: 'Write BitScript for anything the other actions cannot do.',
+    group: 'Logic',
+    create: () => ({ do: 'script', code: '' }),
+    fields: [{ key: 'code', label: 'Script', kind: 'code' }],
+  },
+  goto_room: {
+    title: 'Go to room',
+    hint: 'Changes room on the next frame. Choose this room to restart it.',
+    group: 'Game',
+    create: (p) => ({ do: 'goto_room', room: first(p.rooms) }),
+    fields: [{ key: 'room', label: 'Room', kind: 'room' }],
+  },
+};
+
+export const ACTION_GROUPS = ['Motion', 'Instances', 'Logic', 'Game'] as const;
+export const infoFor = (kind: Action['do']) => ACTIONS[kind] as unknown as ActionInfo;

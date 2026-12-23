@@ -165,9 +165,10 @@ class Parser {
       if (text !== 'other' && text !== 'global') {
         throw new ScriptError(`'${text}.' is not supported; only 'other.' and 'global.' are`, pos);
       }
-      return { kind: 'name', scope: text, name: this.identifier().text, pos };
+      const field = this.identifier();
+      return { kind: 'name', scope: text, name: field.text, pos, namePos: field.pos };
     }
-    if (!this.accept('(')) return { kind: 'name', scope: 'self', name: text, pos };
+    if (!this.accept('(')) return { kind: 'name', scope: 'self', name: text, pos, namePos: pos };
     const args: Expr[] = [];
     if (!this.is(')')) {
       do args.push(this.expression());
