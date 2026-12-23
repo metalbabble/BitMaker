@@ -375,7 +375,6 @@ button[aria-pressed='true'] {
   flex-direction: column;
   gap: 12px;
 }
-.pixel-surface,
 .with-side:has(.room-view) {
   grid-template-columns: fit-content(calc(100% - 294px)) minmax(200px, 270px);
 }
@@ -386,6 +385,7 @@ button[aria-pressed='true'] {
   max-width: 100%;
   overflow: auto;
 }
+.pixel-surface,
 .room-surface {
   position: relative;
   touch-action: none;

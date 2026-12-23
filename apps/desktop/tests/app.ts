@@ -276,6 +276,17 @@ async function openTheSample() {
       await page.locator('.tree-item', { hasText: name }).click();
       await page.getByTestId(wait).waitFor();
       await shot(page, `sample-${name}`);
+      // The grid covers the picture and nothing else
+      const surface = page.getByTestId(wait);
+      const box = (await surface.boundingBox())!;
+      assert.deepEqual(await surface.locator('.pixel-grid, .room-grid').boundingBox(), box, `${name}: grid`);
+      if (wait === 'pixel-surface') {
+        const cell = box.width / 16;
+        await button(page, 'Select').click();
+        await drag(page, wait, [2.5 * cell, 3.5 * cell], [5.5 * cell, 4.5 * cell]);
+        const expected = { x: box.x + 2 * cell, y: box.y + 3 * cell, width: 4 * cell, height: 2 * cell };
+        assert.deepEqual(await surface.locator('.selection').boundingBox(), expected, `${name}: selection`);
+      }
     }
     await page.locator('.tree-item', { hasText: 'Palettes' }).click();
     await shot(page, 'sample-palettes');
