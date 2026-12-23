@@ -1,0 +1,8 @@
+{
+  "format": 1, "name": "Broken", "target": "nes", "startRoom": "Room 1",
+  "palettes": {
+    "backdrop": 15,
+    "background": [[1, 2, 3], [1, 2, 3], [1, 2, 3], [1, 2, 3]],
+    "sprites": [[1, 2, 3], [1, 2, 3], [1, 2, 3], [1, 2, 3]]
+  }
+}

@@ -1,0 +1,78 @@
+{
+  "sprite": "spr_hero",
+  "tileCollision": true,
+  "variables": [],
+  "events": [
+    {
+      "on": "create",
+      "actions": [
+        {
+          "do": "set_variable",
+          "variable": "global.coins_left",
+          "value": "0"
+        }
+      ]
+    },
+    {
+      "on": "step",
+      "actions": [
+        {
+          "do": "set_motion",
+          "hspeed": "0",
+          "vspeed": "0"
+        },
+        {
+          "do": "script",
+          "code": "if (button_held(btn_left)) { hspeed = -1.5; }\nif (button_held(btn_right)) { hspeed = 1.5; }\nif (button_held(btn_up)) { vspeed = -1.5; }\nif (button_held(btn_down)) { vspeed = 1.5; }\nif (hspeed == 0 && vspeed == 0) { image_index = 0; }"
+        }
+      ]
+    },
+    {
+      "on": "collision",
+      "with": "obj_coin",
+      "actions": [
+        {
+          "do": "destroy_instance",
+          "target": "other"
+        },
+        {
+          "do": "set_variable",
+          "variable": "global.score",
+          "value": "1",
+          "relative": true
+        },
+        {
+          "do": "set_variable",
+          "variable": "global.coins_left",
+          "value": "-1",
+          "relative": true
+        },
+        {
+          "do": "if",
+          "condition": "global.coins_left == 0",
+          "then": [
+            {
+              "do": "goto_room",
+              "room": "room_lake"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "on": "collision",
+      "with": "obj_slime",
+      "actions": [
+        {
+          "do": "set_variable",
+          "variable": "global.score",
+          "value": "0"
+        },
+        {
+          "do": "goto_room",
+          "room": "room_garden"
+        }
+      ]
+    }
+  ]
+}

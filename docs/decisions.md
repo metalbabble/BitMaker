@@ -1,0 +1,25 @@
+# Decisions
+
+Newest last. To change one, add a new entry that says which it replaces.
+
+1. **Electron, TypeScript and React.** One language for editor, compiler and tests, and types keep
+   agent-written code honest. Larger downloads are the cost.
+2. **A folder of JSON files, not one binary project file.** Works with version control, and tools and
+   agents can read it.
+3. **Generate assembly for ca65 rather than C or our own assembler.** cc65's C compiler is too slow
+   for an engine on this CPU, while ca65 is mature and zlib-licensed. Users can read the output.
+4. **MMC1 with CHR RAM.** V1 needs horizontal rooms, vertical rooms and RPG maps, so mirroring must
+   change per room, which simpler boards cannot do. It also has save RAM. Final Fantasy used this
+   board. MMC3's scanline interrupts would help status bars; revisit if V1 needs them.
+5. **Actions lower to script.** One set of rules, one code generator, and any action can be shown as
+   code.
+6. **All arithmetic is 16-bit for now.** Simple and predictable. Narrowing to 8 bits where safe is the
+   first optimisation to make if event code is too slow.
+7. **A fixed pool of 24 instances shared by all objects.** Fits RAM and CPU time. Per-object pools
+   would waste slots.
+8. **jsnes in tests and in the app, Mesen as the reference.** jsnes is Apache-2.0 and embeds easily.
+   Mesen is GPL, so we launch it but never bundle it.
+9. **RPG scrolling is its own camera, not free 8-way scrolling.** Matches how those games worked and
+   costs far less.
+10. **MIT licence, including the runtime.** The runtime is copied into every game, so before the first
+    release decide whether to drop the attribution requirement for it (for example with 0BSD).

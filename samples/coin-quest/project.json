@@ -1,0 +1,33 @@
+{
+  "format": 1,
+  "name": "Coin Quest",
+  "target": "nes",
+  "startRoom": "room_garden",
+  "globals": [
+    {
+      "name": "score",
+      "type": "byte",
+      "initial": 0
+    },
+    {
+      "name": "coins_left",
+      "type": "byte",
+      "initial": 0
+    }
+  ],
+  "palettes": {
+    "backdrop": 15,
+    "background": [
+      [10, 26, 42],
+      [7, 23, 39],
+      [1, 17, 33],
+      [0, 16, 48]
+    ],
+    "sprites": [
+      [15, 22, 54],
+      [7, 40, 56],
+      [15, 20, 52],
+      [15, 18, 50]
+    ]
+  }
+}

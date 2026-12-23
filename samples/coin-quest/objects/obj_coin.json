@@ -1,0 +1,18 @@
+{
+  "sprite": "spr_coin",
+  "tileCollision": false,
+  "variables": [],
+  "events": [
+    {
+      "on": "create",
+      "actions": [
+        {
+          "do": "set_variable",
+          "variable": "global.coins_left",
+          "value": "1",
+          "relative": true
+        }
+      ]
+    }
+  ]
+}

@@ -1,0 +1,163 @@
+import type { Action, Button, Diagnostic, Project, Variable } from '@bitmaker/format';
+import { hasErrors } from '@bitmaker/format';
+import type { Pos, Stmt } from './ast.ts';
+import { Checker, encodeNumber, isReservedName, rangeText, type Scope } from './check.ts';
+import type { IrObject, IrStmt, Program } from './ir.ts';
+import { lowerAction } from './lower.ts';
+import { ScriptError } from './parser.ts';
+
+export interface CompileResult {
+  /** Null when there are errors. */
+  program: Program | null;
+  diagnostics: Diagnostic[];
+}
+
+/** Checks references and logic, and produces the program a target turns into a ROM. */
+export function compile(project: Project): CompileResult {
+  const diagnostics: Diagnostic[] = [];
+  const error = (code: string, where: string, message: string, pos?: Pos) =>
+    diagnostics.push({ severity: 'error', code, where, message, ...pos });
+
+  checkReferences(project, error);
+  const objects = Object.keys(project.objects).map((name) => compileObject(project, name, error));
+  return { program: hasErrors(diagnostics) ? null : { objects }, diagnostics };
+}
+
+type Report = (code: string, where: string, message: string, pos?: Pos) => void;
+
+function checkReferences(project: Project, error: Report): void {
+  if (!Object.hasOwn(project.rooms, project.startRoom)) {
+    error('unknown-room', 'project.json#startRoom', `there is no room named '${project.startRoom}'`);
+  }
+  checkVariables(project.globals, 'project.json#globals', error);
+
+  const owners = new Map<string, string>();
+  for (const folder of ['sprites', 'tilesets', 'objects', 'rooms'] as const) {
+    for (const name of Object.keys(project[folder])) {
+      const where = `${folder}/${name}.json`;
+      const owner = owners.get(name);
+      if (owner) error('duplicate-name', where, `'${name}' is already used by ${owner}`);
+      if (isReservedName(name)) error('reserved-name', where, `'${name}' is a built-in name`);
+      owners.set(name, where);
+    }
+  }
+
+  for (const [name, object] of Object.entries(project.objects)) {
+    const where = `objects/${name}.json`;
+    if (object.sprite !== null && !Object.hasOwn(project.sprites, object.sprite)) {
+      error('unknown-sprite', `${where}#sprite`, `there is no sprite named '${object.sprite}'`);
+    }
+    checkVariables(object.variables, `${where}#variables`, error);
+    const seen = new Set<string>();
+    object.events.forEach((event, i) => {
+      const key = JSON.stringify({ ...event, actions: undefined });
+      if (seen.has(key)) error('duplicate-event', `${where}#events[${i}]`, 'this object already has this event');
+      seen.add(key);
+    });
+  }
+
+  for (const [name, room] of Object.entries(project.rooms)) {
+    const where = `rooms/${name}.json`;
+    const tileset = Object.hasOwn(project.tilesets, room.tileset) ? project.tilesets[room.tileset] : undefined;
+    if (!tileset) error('unknown-tileset', `${where}#tileset`, `there is no tileset named '${room.tileset}'`);
+    if (room.tiles.length !== room.height || room.tiles.some((row) => row.length !== room.width)) {
+      error('room-size', `${where}#tiles`, `expected ${room.height} rows of ${room.width} blocks`);
+    }
+    if (tileset && room.tiles.some((row) => row.some((t) => t >= tileset.blocks.length))) {
+      error('unknown-block', `${where}#tiles`, `'${room.tileset}' only has ${tileset.blocks.length} blocks`);
+    }
+    room.instances.forEach((instance, i) => {
+      if (!Object.hasOwn(project.objects, instance.object)) {
+        error('unknown-object', `${where}#instances[${i}]`, `there is no object named '${instance.object}'`);
+      }
+    });
+  }
+}
+
+function checkVariables(variables: Variable[], where: string, error: Report): void {
+  const seen = new Set<string>();
+  variables.forEach((v, i) => {
+    if (seen.has(v.name)) error('duplicate-name', `${where}[${i}]`, `'${v.name}' is declared twice`);
+    if (isReservedName(v.name)) error('reserved-name', `${where}[${i}]`, `'${v.name}' is a built-in name`);
+    if (encodeNumber(v.initial, v.type) === null) {
+      error('number-range', `${where}[${i}].initial`, `${v.initial} does not fit; ${v.type} holds ${rangeText(v.type)}`);
+    }
+    seen.add(v.name);
+  });
+}
+
+function compileObject(project: Project, name: string, error: Report): IrObject {
+  const object = project.objects[name]!;
+  const out: IrObject = { name, create: [], step: [], alarms: [[], []], collisions: [] };
+
+  // Slots are reused, so every variable must be set when an instance is created.
+  for (const v of object.variables) {
+    out.create.push({
+      kind: 'set',
+      target: { scope: 'self', builtin: false, object: name, name: v.name, type: v.type },
+      value: { kind: 'literal', type: v.type === 'fixed' ? 'fixed' : 'int', raw: encodeNumber(v.initial, v.type) ?? 0 },
+    });
+  }
+
+  const compileBody = (actions: Action[], where: string, other: string | null): IrStmt[] => {
+    const scope: Scope = { project, self: name, other };
+    const lowerList = (list: Action[], path: string): Stmt[] =>
+      list.flatMap((action, i) => {
+        const here = `${path}[${i}]`;
+        try {
+          const body = lowerAction(action, (nested, branch) => lowerList(nested, `${here}.${branch}`));
+          // Check each action by itself so an error points at the action that caused it.
+          // Nested actions were already checked and reported by their own call.
+          if (action.do !== 'if') new Checker(scope).statements(body);
+          else new Checker(scope).statements(body.map((s) => (s.kind === 'if' ? { ...s, then: [], else: [] } : s)));
+          return body;
+        } catch (e) {
+          if (!(e instanceof ScriptError)) throw e;
+          error(e.code, here, e.message, e.pos);
+          return [];
+        }
+      });
+    return new Checker(scope).statements(lowerList(actions, where));
+  };
+
+  const steps: IrStmt[] = [];
+  object.events.forEach((event, i) => {
+    const eventPath = `objects/${name}.json#events[${i}]`;
+    const path = `${eventPath}.actions`;
+    if (event.on === 'collision') {
+      const other = event.with;
+      if (!Object.hasOwn(project.objects, other)) {
+        error('unknown-object', `${eventPath}.with`, `there is no object named '${other}'`);
+        return;
+      }
+      for (const side of new Set([name, other])) {
+        if (project.objects[side]!.sprite === null) {
+          error('collision-needs-sprite', eventPath, `'${side}' needs a sprite to take part in collisions`);
+        }
+      }
+      out.collisions.push({ with: other, body: compileBody(event.actions, path, other) });
+      return;
+    }
+    const body = compileBody(event.actions, path, null);
+    switch (event.on) {
+      case 'create':
+        out.create.push(...body);
+        break;
+      case 'step':
+        steps.push(...body);
+        break;
+      case 'alarm':
+        out.alarms[event.alarm as 0 | 1].push(...body);
+        break;
+      default:
+        out.step.push(buttonTest(event.on, event.button, body));
+    }
+  });
+  out.step.push(...steps);
+  return out;
+}
+
+function buttonTest(on: 'button_held' | 'button_pressed' | 'button_released', button: Button, body: IrStmt[]): IrStmt {
+  const mode = on.slice('button_'.length) as 'held' | 'pressed' | 'released';
+  return { kind: 'if', condition: { kind: 'button', mode, button }, then: body, else: [] };
+}

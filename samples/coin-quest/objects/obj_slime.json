@@ -1,0 +1,38 @@
+{
+  "sprite": "spr_slime",
+  "tileCollision": true,
+  "variables": [
+    {
+      "name": "direction",
+      "type": "int",
+      "initial": 1
+    }
+  ],
+  "events": [
+    {
+      "on": "create",
+      "actions": [
+        {
+          "do": "set_motion",
+          "hspeed": "0.75",
+          "vspeed": "0"
+        }
+      ]
+    },
+    {
+      "on": "step",
+      "actions": [
+        {
+          "do": "if",
+          "condition": "hspeed == 0",
+          "then": [
+            {
+              "do": "script",
+              "code": "// A wall stopped us, so turn around.\ndirection = -direction;\nhspeed = direction * 0.75;"
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

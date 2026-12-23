@@ -1,0 +1,26 @@
+/** Untyped syntax tree. Scripts parse to it and editor actions are lowered to it. */
+export interface Pos {
+  line: number;
+  column: number;
+}
+
+export type BinaryOp = '+' | '-' | '*' | '==' | '!=' | '<' | '<=' | '>' | '>=' | '&&' | '||';
+
+export type Expr =
+  | { kind: 'number'; value: number; fixed: boolean; pos: Pos }
+  | { kind: 'name'; scope: 'self' | 'other' | 'global'; name: string; pos: Pos }
+  | { kind: 'unary'; op: '-' | '!'; operand: Expr; pos: Pos }
+  | { kind: 'binary'; op: BinaryOp; left: Expr; right: Expr; pos: Pos }
+  | CallExpr;
+
+export interface CallExpr {
+  kind: 'call';
+  name: string;
+  args: Expr[];
+  pos: Pos;
+}
+
+export type Stmt =
+  | { kind: 'assign'; target: Extract<Expr, { kind: 'name' }>; op: '=' | '+=' | '-='; value: Expr; pos: Pos }
+  | { kind: 'if'; condition: Expr; then: Stmt[]; else: Stmt[]; pos: Pos }
+  | { kind: 'call'; call: CallExpr; pos: Pos };

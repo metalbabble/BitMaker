@@ -1,0 +1,160 @@
+/**
+ * The BitMaker project format. This is the contract between the editor, the compiler and any
+ * other tool. Change docs/specs/project-format.md in the same commit as this file.
+ */
+import { z } from 'zod';
+
+export const FORMAT_VERSION = 1;
+
+/** Resource and variable names double as script identifiers. */
+export const Identifier = z
+  .string()
+  .regex(/^[a-z_][a-z0-9_]*$/, 'use lowercase letters, digits and underscores, not starting with a digit')
+  .max(32);
+
+/** byte: unsigned 8-bit. int: signed 16-bit. fixed: signed 8.8 fixed point. */
+export const VariableType = z.enum(['byte', 'int', 'fixed']);
+
+export const Variable = z.strictObject({
+  name: Identifier,
+  type: VariableType,
+  initial: z.number().default(0),
+});
+
+export const Button = z.enum(['a', 'b', 'select', 'start', 'up', 'down', 'left', 'right']);
+
+/** Expressions and code are BitScript source text; see docs/specs/script-language.md. */
+const Expression = z.string().min(1);
+
+export type Action =
+  | { do: 'set_variable'; variable: string; value: string; relative?: boolean | undefined }
+  | { do: 'if'; condition: string; then: Action[]; else?: Action[] | undefined }
+  | { do: 'script'; code: string }
+  | { do: 'set_motion'; hspeed: string; vspeed: string }
+  | { do: 'create_instance'; object: string; x: string; y: string }
+  | { do: 'destroy_instance'; target: 'self' | 'other' }
+  | { do: 'set_alarm'; alarm: number; frames: string }
+  | { do: 'goto_room'; room: string };
+
+export const Action: z.ZodType<Action> = z.lazy(() =>
+  z.discriminatedUnion('do', [
+    z.strictObject({
+      do: z.literal('set_variable'),
+      variable: z.string().min(1),
+      value: Expression,
+      relative: z.boolean().optional(),
+    }),
+    z.strictObject({
+      do: z.literal('if'),
+      condition: Expression,
+      then: z.array(Action),
+      else: z.array(Action).optional(),
+    }),
+    z.strictObject({ do: z.literal('script'), code: z.string() }),
+    z.strictObject({ do: z.literal('set_motion'), hspeed: Expression, vspeed: Expression }),
+    z.strictObject({ do: z.literal('create_instance'), object: Identifier, x: Expression, y: Expression }),
+    z.strictObject({ do: z.literal('destroy_instance'), target: z.enum(['self', 'other']) }),
+    z.strictObject({ do: z.literal('set_alarm'), alarm: z.int().min(0).max(1), frames: Expression }),
+    z.strictObject({ do: z.literal('goto_room'), room: Identifier }),
+  ]),
+);
+
+const actions = z.array(Action);
+
+export const GameEvent = z.discriminatedUnion('on', [
+  z.strictObject({ on: z.literal('create'), actions }),
+  z.strictObject({ on: z.literal('step'), actions }),
+  z.strictObject({ on: z.literal('alarm'), alarm: z.int().min(0).max(1), actions }),
+  z.strictObject({ on: z.literal('button_held'), button: Button, actions }),
+  z.strictObject({ on: z.literal('button_pressed'), button: Button, actions }),
+  z.strictObject({ on: z.literal('button_released'), button: Button, actions }),
+  z.strictObject({ on: z.literal('collision'), with: Identifier, actions }),
+]);
+
+export const GameObject = z.strictObject({
+  sprite: Identifier.nullable().default(null),
+  /** When true, built-in motion stops at solid tiles. */
+  tileCollision: z.boolean().default(false),
+  variables: z.array(Variable).default([]),
+  events: z.array(GameEvent).default([]),
+});
+
+/** One string per pixel row; each character is a colour index 0-3. */
+const PixelRows = z.array(z.string().regex(/^[0-3]+$/, 'pixel rows may only contain 0-3')).min(1);
+
+export const Sprite = z.strictObject({
+  width: z.int().positive(),
+  height: z.int().positive(),
+  palette: z.int().min(0).max(3),
+  /** Game frames each image is shown for; 0 disables automatic animation. */
+  frameDuration: z.int().min(0).max(255).default(0),
+  frames: z.array(PixelRows).min(1),
+});
+
+export const Block = z.strictObject({
+  name: Identifier,
+  palette: z.int().min(0).max(3),
+  solid: z.boolean().default(false),
+  pixels: PixelRows,
+});
+
+/** A tileset is made of 16x16 blocks, the smallest area that can have its own palette on NES. */
+export const Tileset = z.strictObject({ blocks: z.array(Block).min(1) });
+
+export const Camera = z.enum(['fixed', 'horizontal', 'vertical', 'grid']);
+
+export const Room = z.strictObject({
+  tileset: Identifier,
+  camera: Camera.default('fixed'),
+  /** Size in 16x16 blocks. */
+  width: z.int().positive(),
+  height: z.int().positive(),
+  /** One row per block row; numbers index the tileset's blocks. */
+  tiles: z.array(z.array(z.int().min(0))),
+  /** Positions are in pixels from the room's top-left corner. */
+  instances: z
+    .array(z.strictObject({ object: Identifier, x: z.int().min(0), y: z.int().min(0) }))
+    .default([]),
+});
+
+const MasterColor = z.int().min(0).max(0x3f);
+const Palette = z.tuple([MasterColor, MasterColor, MasterColor]);
+const PaletteGroup = z.tuple([Palette, Palette, Palette, Palette]);
+
+/** Colours are NES master palette indexes. Colour 0 of every palette is the shared backdrop. */
+export const Palettes = z.strictObject({
+  backdrop: MasterColor,
+  background: PaletteGroup,
+  sprites: PaletteGroup,
+});
+
+export const ProjectFile = z.strictObject({
+  format: z.literal(FORMAT_VERSION),
+  name: z.string().min(1),
+  target: z.literal('nes'),
+  startRoom: Identifier,
+  globals: z.array(Variable).default([]),
+  palettes: Palettes,
+});
+
+export type Variable = z.infer<typeof Variable>;
+export type VariableType = z.infer<typeof VariableType>;
+export type Button = z.infer<typeof Button>;
+export type GameEvent = z.infer<typeof GameEvent>;
+export type GameObject = z.infer<typeof GameObject>;
+/** An object as written in a file, where fields with defaults may be left out. */
+export type GameObjectInput = z.input<typeof GameObject>;
+export type Sprite = z.infer<typeof Sprite>;
+export type Block = z.infer<typeof Block>;
+export type Tileset = z.infer<typeof Tileset>;
+export type Room = z.infer<typeof Room>;
+export type Palettes = z.infer<typeof Palettes>;
+export type ProjectFile = z.infer<typeof ProjectFile>;
+
+/** A whole project in memory. Resource maps are keyed by name, in sorted order. */
+export interface Project extends ProjectFile {
+  sprites: Record<string, Sprite>;
+  tilesets: Record<string, Tileset>;
+  objects: Record<string, GameObject>;
+  rooms: Record<string, Room>;
+}

@@ -1,0 +1,408 @@
+; Instance slots, event dispatch, motion, collisions and arithmetic.
+.include "bitmaker.inc"
+.globalzp map_ptr
+
+.segment "BSS"
+i_type:         .res MAX_INSTANCES      ; 0 = free, else object number + 1
+i_x_sub:        .res MAX_INSTANCES
+i_x_lo:         .res MAX_INSTANCES
+i_x_hi:         .res MAX_INSTANCES
+i_y_sub:        .res MAX_INSTANCES
+i_y_lo:         .res MAX_INSTANCES
+i_y_hi:         .res MAX_INSTANCES
+i_hspeed_lo:    .res MAX_INSTANCES
+i_hspeed_hi:    .res MAX_INSTANCES
+i_vspeed_lo:    .res MAX_INSTANCES
+i_vspeed_hi:    .res MAX_INSTANCES
+i_image:        .res MAX_INSTANCES
+i_image_timer:  .res MAX_INSTANCES
+i_alarm0:       .res MAX_INSTANCES
+i_alarm1:       .res MAX_INSTANCES
+i_user:         .res MAX_INSTANCES * USER_BYTES
+
+.segment "ZEROPAGE"
+px:             .res 2
+py:             .res 2
+arg_type:       .res 1
+t0:             .res 1
+t1:             .res 1
+t2:             .res 1
+pair:           .res 1
+pair_a:         .res 1
+pair_b:         .res 1
+
+.segment "CODE"
+
+call_jptr:
+    jmp (jptr)
+
+nothing:
+    rts
+
+; Runs the event for instance X from a table of handlers indexed by type. Keeps X.
+.macro DISPATCH table_lo, table_hi
+    stx self
+    ldy i_type,x
+    lda table_lo,y
+    sta jptr
+    lda table_hi,y
+    sta jptr+1
+    jsr call_jptr
+    ldx self
+.endmacro
+
+; Does nothing when every slot is in use.
+.proc instance_create
+    ldx #0
+find:
+    lda i_type,x
+    beq found
+    inx
+    cpx #MAX_INSTANCES
+    bne find
+    ldx self
+    rts
+found:
+    lda arg_type
+    sta i_type,x
+    lda px
+    sta i_x_lo,x
+    lda px+1
+    sta i_x_hi,x
+    lda py
+    sta i_y_lo,x
+    lda py+1
+    sta i_y_hi,x
+    lda #0
+    sta i_x_sub,x
+    sta i_y_sub,x
+    sta i_hspeed_lo,x
+    sta i_hspeed_hi,x
+    sta i_vspeed_lo,x
+    sta i_vspeed_hi,x
+    sta i_image,x
+    sta i_image_timer,x
+    sta i_alarm0,x
+    sta i_alarm1,x
+    lda self
+    pha
+    lda other
+    pha
+    DISPATCH evt_create_lo, evt_create_hi
+    pla
+    sta other
+    pla
+    sta self
+    tax
+    rts
+.endproc
+
+.macro RUN_ALARM timer, table_lo, table_hi
+    .local skip
+    lda i_type,x
+    beq skip
+    lda timer,x
+    beq skip
+    dec timer,x
+    bne skip
+    DISPATCH table_lo, table_hi
+skip:
+.endmacro
+
+.global run_alarms
+.proc run_alarms
+    ldx #0
+loop:
+    RUN_ALARM i_alarm0, evt_alarm0_lo, evt_alarm0_hi
+    RUN_ALARM i_alarm1, evt_alarm1_lo, evt_alarm1_hi
+    inx
+    cpx #MAX_INSTANCES
+    bne loop
+    rts
+.endproc
+
+.global run_step
+.proc run_step
+    ldx #0
+loop:
+    lda i_type,x
+    beq next
+    DISPATCH evt_step_lo, evt_step_hi
+next:
+    inx
+    cpx #MAX_INSTANCES
+    bne loop
+    rts
+.endproc
+
+; Moves one axis by its speed. If the object stops at solid blocks and would now touch one,
+; the move is undone and the speed cleared.
+.macro MOVE_AXIS sub, lo, hi, speed_lo, speed_hi
+    .local done
+    lda speed_lo,x
+    ora speed_hi,x
+    beq done
+    lda sub,x
+    pha
+    lda lo,x
+    pha
+    lda hi,x
+    pha
+    ldy #0
+    lda speed_hi,x
+    bpl :+
+    dey
+:   sty t0                      ; sign extension
+    clc
+    lda sub,x
+    adc speed_lo,x
+    sta sub,x
+    lda lo,x
+    adc speed_hi,x
+    sta lo,x
+    lda hi,x
+    adc t0
+    sta hi,x
+    ldy i_type,x
+    lda obj_flags,y
+    lsr a                       ; OBJ_TILE_COLLISION
+    bcc :+
+    jsr touches_solid
+:   pla
+    tay
+    pla
+    sta t1
+    pla
+    bcc done
+    sta sub,x
+    lda t1
+    sta lo,x
+    tya
+    sta hi,x
+    lda #0
+    sta speed_lo,x
+    sta speed_hi,x
+done:
+.endmacro
+
+.global run_motion
+.proc run_motion
+    ldx #0
+loop:
+    lda i_type,x
+    jeq next
+    MOVE_AXIS i_x_sub, i_x_lo, i_x_hi, i_hspeed_lo, i_hspeed_hi
+    MOVE_AXIS i_y_sub, i_y_lo, i_y_hi, i_vspeed_lo, i_vspeed_hi
+next:
+    inx
+    cpx #MAX_INSTANCES
+    beq done
+    jmp loop
+done:
+    rts
+.endproc
+
+; Carry set if any corner of instance X is in a solid block. The compiler limits objects that
+; use this to 16x16 pixels, so checking corners is enough. Keeps X.
+.proc touches_solid
+    lda i_x_lo,x
+    sta px
+    lda i_x_hi,x
+    sta px+1
+    lda i_y_lo,x
+    sta py
+    lda i_y_hi,x
+    sta py+1
+    jsr solid_at
+    bcs done
+    jsr right_edge
+    jsr solid_at
+    bcs done
+    ldy i_type,x                ; bottom right
+    lda i_y_lo,x
+    adc obj_h,y                 ; carry is clear here
+    sta py
+    lda i_y_hi,x
+    adc #0
+    sta py+1
+    lda py
+    bne :+
+    dec py+1
+:   dec py
+    jsr solid_at
+    bcs done
+    lda i_x_lo,x
+    sta px
+    lda i_x_hi,x
+    sta px+1
+    jmp solid_at
+done:
+    rts
+
+right_edge:
+    ldy i_type,x
+    lda i_x_lo,x
+    clc
+    adc obj_w,y
+    sta px
+    lda i_x_hi,x
+    adc #0
+    sta px+1
+    lda px
+    bne :+
+    dec px+1
+:   dec px
+    rts
+.endproc
+
+; Points outside the room are not solid. Keeps X.
+.proc solid_at
+    lda px+1
+    ora py+1
+    bne outside
+    lda py
+    cmp #240
+    bcs outside
+    and #$f0
+    sta t0
+    lda px
+    lsr a
+    lsr a
+    lsr a
+    lsr a
+    ora t0
+    tay
+    lda (map_ptr),y
+    tay
+    lda block_solid,y
+    lsr a
+    rts
+outside:
+    clc
+    rts
+.endproc
+
+; For each collision event: every instance of A against every instance of B.
+.global run_collisions
+.proc run_collisions
+    lda #0
+    sta pair
+next_pair:
+    ldy pair
+    lda col_a,y
+    bne :+
+    rts
+:   sta pair_a
+    lda col_b,y
+    sta pair_b
+    ldx #0
+loop_a:
+    lda i_type,x
+    cmp pair_a
+    bne next_a
+    stx self
+    ldy #0
+loop_b:
+    lda i_type,y
+    cmp pair_b
+    bne next_b
+    cpy self
+    beq next_b
+    sty other
+    jsr overlapping
+    bcc no_hit
+    ldy pair
+    lda col_lo,y
+    sta jptr
+    lda col_hi,y
+    sta jptr+1
+    jsr call_jptr
+    ldx self
+    lda i_type,x
+    cmp pair_a
+    bne next_a                  ; self was destroyed
+no_hit:
+    ldy other
+next_b:
+    iny
+    cpy #MAX_INSTANCES
+    bne loop_b
+next_a:
+    inx
+    cpx #MAX_INSTANCES
+    bne loop_a
+    inc pair
+    jmp next_pair
+.endproc
+
+; One axis of the box test between self (X) and other (Y); branches to `miss` if apart.
+.macro AXIS_OVERLAP lo, hi, size, miss
+    .local negative, hit
+    sec
+    lda lo,x
+    sbc lo,y
+    sta t0
+    lda hi,x
+    sbc hi,y
+    bmi negative
+    bne miss
+    lda i_type,y
+    tay
+    lda t0
+    cmp size,y
+    bcs miss
+    bcc hit
+negative:
+    sta t1
+    lda #0
+    sec
+    sbc t0
+    sta t0
+    lda #0
+    sbc t1
+    bne miss
+    ldy i_type,x
+    lda t0
+    cmp size,y
+    bcs miss
+hit:
+.endmacro
+
+; Carry set if the sprite boxes of self and other overlap. Keeps X.
+.proc overlapping
+    AXIS_OVERLAP i_x_lo, i_x_hi, obj_w, miss
+    ldy other
+    AXIS_OVERLAP i_y_lo, i_y_hi, obj_h, miss
+    sec
+    rts
+miss:
+    clc
+    rts
+.endproc
+
+.proc mul16
+    lda #0
+    sta t0
+    sta t1
+    ldy #16
+loop:
+    lsr tmp+1
+    ror tmp
+    bcc :+
+    clc
+    lda t0
+    adc acc
+    sta t0
+    lda t1
+    adc acc+1
+    sta t1
+:   asl acc
+    rol acc+1
+    dey
+    bne loop
+    lda t0
+    sta acc
+    lda t1
+    sta acc+1
+    rts
+.endproc

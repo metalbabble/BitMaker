@@ -1,0 +1,25 @@
+{
+  "name": "bitmaker",
+  "version": "0.0.1",
+  "private": true,
+  "type": "module",
+  "license": "MIT",
+  "engines": {
+    "node": ">=24"
+  },
+  "scripts": {
+    "bitmaker": "node --disable-warning=ExperimentalWarning packages/cli/src/main.ts",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run",
+    "verify": "pnpm typecheck && pnpm test"
+  },
+  "devDependencies": {
+    "@bitmaker/compiler": "workspace:*",
+    "@bitmaker/emulator": "workspace:*",
+    "@bitmaker/format": "workspace:*",
+    "@bitmaker/target-nes": "workspace:*",
+    "@types/node": "^26.6.12",
+    "typescript": "^7.1.2",
+    "vitest": "^5.1.2"
+  }
+}

@@ -1,0 +1,69 @@
+# BitScript
+
+A small language that looks like GML and maps closely onto what a NES does well.
+
+```
+// Turn around at walls.
+if (hspeed == 0) {
+  direction = -direction;
+  hspeed = direction * 0.75;
+}
+```
+
+## Types
+
+| Type | Range | Use for |
+|---|---|---|
+| `byte` | 0 to 255 | Counters, flags, timers |
+| `int` | -32768 to 32767 | Larger or negative numbers |
+| `fixed` | -128 to just under 128, in steps of 1/256 | Speeds |
+
+Variables are declared in the editor, not in code. `byte` widens to `int` when read. An `int` mixed
+with a `fixed` becomes `fixed`. Storing a `fixed` in a whole-number variable needs `floor(...)`.
+Constants are range-checked when compiling; arithmetic wraps when running, including `int` to
+`fixed` conversion.
+
+## Statements
+
+`name = expr;`, `+=`, `-=`, `if (...) { } else if (...) { } else { }`, and function calls. Braces and
+semicolons are required.
+
+## Expressions
+
+`||`, `&&`, `== !=`, `< <= > >=`, `+ -`, `*`, unary `-` and `!`, and parentheses, loosest first.
+`&&` and `||` short-circuit. Conditions and numbers are separate: `x = (y > 3);` is an error, while
+`if (lives)` means `lives != 0`.
+
+Two `fixed` values cannot be multiplied yet. Multiplication is a slow routine, so avoid it in the
+step events of common objects.
+
+## Names
+
+- `x`, `y`: position, `int`. `x += 0.5` keeps the fraction; `x = ...` clears it.
+- `hspeed`, `vspeed`: `fixed`, pixels per frame
+- `image_index`: `byte`
+- The object's own variables; `global.name`; `other.name` in collision events
+- `btn_a btn_b btn_select btn_start btn_up btn_down btn_left btn_right`
+
+## Functions
+
+| Function | |
+|---|---|
+| `instance_create(x, y, object);` | |
+| `instance_destroy();` / `instance_destroy(other);` | |
+| `alarm_set(0 or 1, frames);` | 0 cancels the alarm |
+| `room_goto(room);` | |
+| `floor(value)` | Rounds down to an `int` |
+| `button_held(b)`, `button_pressed(b)`, `button_released(b)` | Conditions |
+| `tile_solid(x, y)` | Condition; false outside the room |
+
+## Planned
+
+Local variables, `while` and `repeat`, `/` and `%`, `random(n)`, user-defined scripts with
+arguments, `fixed * fixed`, and text and sound functions.
+
+## Implementation
+
+`parser.ts` (syntax tree) → `check.ts` (names and types, produces the IR) → `target-nes/codegen.ts`.
+`tests/script-semantics.test.ts` runs hundreds of expressions on the emulated CPU; add cases there
+for any new operator.

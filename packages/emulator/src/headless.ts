@@ -1,0 +1,63 @@
+import { Controller, NES } from 'jsnes';
+
+const BUTTONS = {
+  a: Controller.BUTTON_A,
+  b: Controller.BUTTON_B,
+  select: Controller.BUTTON_SELECT,
+  start: Controller.BUTTON_START,
+  up: Controller.BUTTON_UP,
+  down: Controller.BUTTON_DOWN,
+  left: Controller.BUTTON_LEFT,
+  right: Controller.BUTTON_RIGHT,
+} as const;
+
+export type PadButton = keyof typeof BUTTONS;
+
+export const SCREEN = { width: 256, height: 240 } as const;
+
+/** Runs a ROM without a window, for tests and screenshots. */
+export class HeadlessNes {
+  /** 256x240 pixels, 0xRRGGBB. */
+  readonly frame = new Uint32Array(SCREEN.width * SCREEN.height);
+  private readonly nes: NES;
+  private readonly symbols: Record<string, number>;
+
+  constructor(rom: Uint8Array, symbols: Record<string, number> = {}) {
+    this.symbols = symbols;
+    this.nes = new NES({
+      emulateSound: false,
+      onFrame: (buffer) => {
+        // jsnes delivers 0xBBGGRR.
+        for (let i = 0; i < buffer.length; i++) {
+          const p = buffer[i]!;
+          this.frame[i] = ((p & 0xff) << 16) | (p & 0xff00) | ((p >> 16) & 0xff);
+        }
+      },
+    });
+    this.nes.loadROM(rom);
+  }
+
+  /** Runs whole video frames with these buttons held, then releases them. */
+  run(frames: number, ...held: PadButton[]): void {
+    for (const b of held) this.nes.buttonDown(1, BUTTONS[b]);
+    for (let i = 0; i < frames; i++) this.nes.frame();
+    for (const b of held) this.nes.buttonUp(1, BUTTONS[b]);
+  }
+
+  /** Reads CPU RAM by address or assembler label. */
+  peek(at: number | string, offset = 0): number {
+    const base = typeof at === 'number' ? at : this.symbols[at];
+    if (base === undefined) throw new Error(`no symbol named '${at}'`);
+    const address = base + offset;
+    if (address >= 0x800) throw new Error(`$${address.toString(16)} is not in CPU RAM`);
+    return (this.nes as unknown as { cpu: { mem: ArrayLike<number> } }).cpu.mem[address]!;
+  }
+
+  peek16(lo: number | string, hi: number | string, offset = 0): number {
+    return this.peek(lo, offset) | (this.peek(hi, offset) << 8);
+  }
+
+  pixel(x: number, y: number): number {
+    return this.frame[y * SCREEN.width + x]!;
+  }
+}

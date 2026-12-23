@@ -1,0 +1,290 @@
+/** Name resolution and type checking: syntax tree in, typed IR out. */
+import type { Button, Project, Variable, VariableType } from '@bitmaker/format';
+import type { CallExpr, Expr, Pos, Stmt } from './ast.ts';
+import type { BuiltinField, IrCondition, IrExpr, IrStmt, Ref } from './ir.ts';
+import { ScriptError } from './parser.ts';
+
+export const BUILTIN_FIELDS: Record<BuiltinField, VariableType> = {
+  x: 'int',
+  y: 'int',
+  hspeed: 'fixed',
+  vspeed: 'fixed',
+  image_index: 'byte',
+};
+
+const BUTTONS: Record<string, Button> = {
+  btn_a: 'a',
+  btn_b: 'b',
+  btn_select: 'select',
+  btn_start: 'start',
+  btn_up: 'up',
+  btn_down: 'down',
+  btn_left: 'left',
+  btn_right: 'right',
+};
+
+const RESERVED = new Set([...Object.keys(BUILTIN_FIELDS), ...Object.keys(BUTTONS), 'other', 'global', 'self', 'if', 'else']);
+
+export function isReservedName(name: string): boolean {
+  return RESERVED.has(name);
+}
+
+export interface Scope {
+  project: Project;
+  self: string;
+  /** The object type `other` refers to; only collision events have one. */
+  other: string | null;
+}
+
+const RANGES: Record<VariableType, [number, number]> = {
+  byte: [0, 255],
+  int: [-32768, 32767],
+  fixed: [-128, 127.99609375],
+};
+
+/** Encodes a number as the 16-bit pattern used in the IR, or returns null when out of range. */
+export function encodeNumber(value: number, type: VariableType): number | null {
+  const [min, max] = RANGES[type];
+  if (value < min || value > max || (type !== 'fixed' && !Number.isInteger(value))) return null;
+  return (type === 'fixed' ? Math.round(value * 256) : value) & 0xffff;
+}
+
+export function rangeText(type: VariableType): string {
+  const [min, max] = RANGES[type];
+  return type === 'fixed' ? `${min} to just under 128` : `whole numbers from ${min} to ${max}`;
+}
+
+export class Checker {
+  private readonly scope: Scope;
+
+  constructor(scope: Scope) {
+    this.scope = scope;
+  }
+
+  statements(body: Stmt[]): IrStmt[] {
+    return body.map((s) => this.statement(s));
+  }
+
+  private statement(s: Stmt): IrStmt {
+    switch (s.kind) {
+      case 'if':
+        return {
+          kind: 'if',
+          condition: this.condition(s.condition),
+          then: this.statements(s.then),
+          else: this.statements(s.else),
+        };
+      case 'call':
+        return this.callStatement(s.call);
+      case 'assign': {
+        const target = this.resolve(s.target);
+        if (s.op === '=') return { kind: 'set', target, value: this.valueFor(s.value, target.type, s.pos) };
+        const value: Expr = s.op === '+=' ? s.value : { kind: 'unary', op: '-', operand: s.value, pos: s.pos };
+        if (target.scope !== 'global' && target.builtin && (target.name === 'x' || target.name === 'y')) {
+          const delta = this.number(value);
+          if (delta.type === 'fixed') return { kind: 'move', target, value: delta };
+        }
+        const sum: Expr = { kind: 'binary', op: '+', left: s.target, right: value, pos: s.pos };
+        return { kind: 'set', target, value: this.valueFor(sum, target.type, s.pos) };
+      }
+    }
+  }
+
+  private callStatement(c: CallExpr): IrStmt {
+    switch (c.name) {
+      case 'instance_create': {
+        const [x, y, object] = this.args(c, 3);
+        return {
+          kind: 'create',
+          object: this.resourceName(object!, this.scope.project.objects, 'object'),
+          x: this.valueFor(x!, 'int', x!.pos),
+          y: this.valueFor(y!, 'int', y!.pos),
+        };
+      }
+      case 'instance_destroy': {
+        if (c.args.length === 0) return { kind: 'destroy', who: 'self' };
+        const [who] = this.args(c, 1);
+        if (who!.kind !== 'name' || who!.name !== 'other') {
+          throw new ScriptError('instance_destroy takes no argument, or other', c.pos, 'script-argument');
+        }
+        this.requireOther(c.pos);
+        return { kind: 'destroy', who: 'other' };
+      }
+      case 'alarm_set': {
+        const [alarm, frames] = this.args(c, 2);
+        if (alarm!.kind !== 'number' || (alarm!.value !== 0 && alarm!.value !== 1)) {
+          throw new ScriptError('the alarm number must be 0 or 1', c.pos, 'script-argument');
+        }
+        return { kind: 'alarm', alarm: alarm!.value, frames: this.valueFor(frames!, 'byte', frames!.pos) };
+      }
+      case 'room_goto': {
+        const [room] = this.args(c, 1);
+        return { kind: 'room', room: this.resourceName(room!, this.scope.project.rooms, 'room') };
+      }
+    }
+    throw new ScriptError(`unknown function '${c.name}'`, c.pos, 'unknown-function');
+  }
+
+  private args(c: CallExpr, count: number): Expr[] {
+    if (c.args.length !== count) {
+      throw new ScriptError(`${c.name} takes ${count} argument(s), not ${c.args.length}`, c.pos, 'script-argument');
+    }
+    return c.args;
+  }
+
+  private resourceName(e: Expr, resources: Record<string, unknown>, kind: string): string {
+    if (e.kind === 'name' && e.scope === 'self' && Object.hasOwn(resources, e.name)) return e.name;
+    const shown = e.kind === 'name' ? `'${e.name}' is not` : 'this is not';
+    throw new ScriptError(`${shown} the name of a ${kind}`, e.pos, `unknown-${kind}`);
+  }
+
+  private requireOther(pos: Pos): string {
+    if (this.scope.other === null) {
+      throw new ScriptError("'other' is only available in collision events", pos, 'no-other');
+    }
+    return this.scope.other;
+  }
+
+  private resolve(e: Extract<Expr, { kind: 'name' }>): Ref {
+    const { project } = this.scope;
+    const find = (list: Variable[]) => list.find((v) => v.name === e.name);
+    if (e.scope === 'global') {
+      const v = find(project.globals);
+      if (!v) throw new ScriptError(`there is no global variable '${e.name}'`, e.pos, 'unknown-variable');
+      return { scope: 'global', name: v.name, type: v.type };
+    }
+    const object = e.scope === 'other' ? this.requireOther(e.pos) : this.scope.self;
+    if (Object.hasOwn(BUILTIN_FIELDS, e.name)) {
+      const field = e.name as BuiltinField;
+      return { scope: e.scope, builtin: true, name: field, type: BUILTIN_FIELDS[field] };
+    }
+    const v = find(project.objects[object]!.variables);
+    if (!v) throw new ScriptError(`${object} has no variable '${e.name}'`, e.pos, 'unknown-variable');
+    return { scope: e.scope, builtin: false, object, name: v.name, type: v.type };
+  }
+
+  /** Checks an expression that will be stored as `type`. */
+  private valueFor(e: Expr, type: VariableType, pos: Pos): IrExpr {
+    const constant = constantOf(e);
+    if (constant !== null) {
+      const raw = encodeNumber(constant.value, type);
+      if (raw === null) {
+        throw new ScriptError(`${constant.value} does not fit; ${type} holds ${rangeText(type)}`, pos, 'number-range');
+      }
+      return { kind: 'literal', type: type === 'fixed' ? 'fixed' : 'int', raw };
+    }
+    const value = this.number(e);
+    if (type === 'fixed') return toFixed(value);
+    if (value.type === 'fixed') {
+      throw new ScriptError(`this is a fixed-point value; use floor(...) to store it as ${type}`, pos, 'type-mismatch');
+    }
+    return value;
+  }
+
+  private number(e: Expr): IrExpr {
+    const constant = constantOf(e);
+    if (constant !== null) {
+      const type = constant.fixed ? 'fixed' : 'int';
+      const raw = encodeNumber(constant.value, type);
+      if (raw === null) {
+        throw new ScriptError(`${constant.value} does not fit; ${type} holds ${rangeText(type)}`, e.pos, 'number-range');
+      }
+      return { kind: 'literal', type, raw };
+    }
+    switch (e.kind) {
+      case 'name': {
+        const ref = this.resolve(e);
+        return { kind: 'ref', type: ref.type === 'fixed' ? 'fixed' : 'int', ref };
+      }
+      case 'unary':
+        if (e.op === '-') {
+          const operand = this.number(e.operand);
+          return { kind: 'binary', type: operand.type, op: '-', left: { kind: 'literal', type: operand.type, raw: 0 }, right: operand };
+        }
+        break;
+      case 'binary':
+        if (e.op === '+' || e.op === '-' || e.op === '*') {
+          let left = this.number(e.left);
+          let right = this.number(e.right);
+          if (e.op === '*') {
+            if (left.type === 'fixed' && right.type === 'fixed') {
+              throw new ScriptError('multiplying two fixed-point values is not supported yet', e.pos, 'unsupported');
+            }
+          } else if (left.type !== right.type) {
+            left = toFixed(left);
+            right = toFixed(right);
+          }
+          const type = left.type === 'fixed' || right.type === 'fixed' ? 'fixed' : 'int';
+          return { kind: 'binary', type, op: e.op, left, right };
+        }
+        break;
+      case 'call':
+        if (e.name === 'floor') {
+          const operand = this.number(this.args(e, 1)[0]!);
+          return operand.type === 'int' ? operand : { kind: 'floor', type: 'int', operand };
+        }
+        if (!isConditionFunction(e.name)) {
+          throw new ScriptError(`'${e.name}' does not return a value`, e.pos, 'unknown-function');
+        }
+        break;
+    }
+    throw new ScriptError('expected a number, not a true/false condition', e.pos, 'type-mismatch');
+  }
+
+  private condition(e: Expr): IrCondition {
+    if (e.kind === 'unary' && e.op === '!') return { kind: 'not', operand: this.condition(e.operand) };
+    if (e.kind === 'binary') {
+      switch (e.op) {
+        case '&&':
+        case '||':
+          return { kind: e.op === '&&' ? 'and' : 'or', left: this.condition(e.left), right: this.condition(e.right) };
+        case '==':
+        case '!=':
+        case '<':
+        case '<=':
+        case '>':
+        case '>=': {
+          let left = this.number(e.left);
+          let right = this.number(e.right);
+          if (left.type !== right.type) {
+            left = toFixed(left);
+            right = toFixed(right);
+          }
+          return { kind: 'compare', op: e.op, left, right };
+        }
+      }
+    }
+    if (e.kind === 'call' && isConditionFunction(e.name)) {
+      if (e.name === 'tile_solid') {
+        const [x, y] = this.args(e, 2);
+        return { kind: 'tile_solid', x: this.valueFor(x!, 'int', x!.pos), y: this.valueFor(y!, 'int', y!.pos) };
+      }
+      const [arg] = this.args(e, 1);
+      const button = arg!.kind === 'name' ? BUTTONS[arg!.name] : undefined;
+      if (!button) throw new ScriptError('expected a button such as btn_a', arg!.pos, 'script-argument');
+      return { kind: 'button', mode: e.name.slice('button_'.length) as 'held' | 'pressed' | 'released', button };
+    }
+    const value = this.number(e);
+    return { kind: 'compare', op: '!=', left: value, right: { kind: 'literal', type: value.type, raw: 0 } };
+  }
+}
+
+function isConditionFunction(name: string): boolean {
+  return ['button_held', 'button_pressed', 'button_released', 'tile_solid'].includes(name);
+}
+
+function toFixed(e: IrExpr): IrExpr {
+  if (e.type === 'fixed') return e;
+  if (e.kind === 'literal') return { kind: 'literal', type: 'fixed', raw: (e.raw << 8) & 0xffff };
+  return { kind: 'to_fixed', type: 'fixed', operand: e };
+}
+
+/** Folds literals and negated literals, so -1.5 is one constant. */
+function constantOf(e: Expr): { value: number; fixed: boolean } | null {
+  if (e.kind === 'number') return { value: e.value, fixed: e.fixed };
+  if (e.kind === 'unary' && e.op === '-') {
+    const inner = constantOf(e.operand);
+    return inner && { value: -inner.value, fixed: inner.fixed };
+  }
+  return null;
+}
