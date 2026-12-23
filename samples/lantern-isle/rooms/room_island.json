@@ -80,6 +80,21 @@
       "object": "obj_cave",
       "x": 800,
       "y": 320
+    },
+    {
+      "object": "obj_guide",
+      "x": 0,
+      "y": 0
+    },
+    {
+      "object": "obj_keeper",
+      "x": 560,
+      "y": 512
+    },
+    {
+      "object": "obj_stone",
+      "x": 608,
+      "y": 512
     }
   ]
 }

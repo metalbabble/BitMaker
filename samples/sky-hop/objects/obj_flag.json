@@ -1,6 +1,7 @@
 {
   "sprite": "spr_flag",
   "tileCollision": false,
+  "blocksSteps": false,
   "variables": [],
   "events": []
 }

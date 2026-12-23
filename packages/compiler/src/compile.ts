@@ -91,7 +91,7 @@ function checkVariables(variables: Variable[], where: string, error: Report): vo
 
 function compileObject(project: Project, name: string, error: Report): IrObject {
   const object = project.objects[name]!;
-  const out: IrObject = { name, create: [], step: [], alarms: [[], []], collisions: [] };
+  const out: IrObject = { name, create: [], step: [], alarms: [[], []], interact: [], collisions: [] };
 
   // Slots are reused, so every variable must be set when an instance is created.
   for (const v of object.variables) {
@@ -102,8 +102,8 @@ function compileObject(project: Project, name: string, error: Report): IrObject 
     });
   }
 
-  const compileBody = (actions: Action[], where: string, other: string | null): IrStmt[] => {
-    const scope: Scope = { project, self: name, other };
+  const compileBody = (actions: Action[], where: string, other: string | null, create = false): IrStmt[] => {
+    const scope: Scope = { project, self: name, other, create };
     const lowerList = (list: Action[], path: string): Stmt[] =>
       list.flatMap((action, i) => {
         const here = `${path}[${i}]`;
@@ -111,7 +111,7 @@ function compileObject(project: Project, name: string, error: Report): IrObject 
           const body = lowerAction(action, (nested, branch) => lowerList(nested, `${here}.${branch}`));
           // Check each action by itself so an error points at the action that caused it.
           // Nested actions were already checked and reported by their own call.
-          if (action.do !== 'if') new Checker(scope).statements(body);
+          if (!('then' in action)) new Checker(scope).statements(body);
           else new Checker(scope).statements(body.map((s) => (s.kind === 'if' ? { ...s, then: [], else: [] } : s)));
           return body;
         } catch (e) {
@@ -141,7 +141,7 @@ function compileObject(project: Project, name: string, error: Report): IrObject 
       out.collisions.push({ with: other, body: compileBody(event.actions, path, other) });
       return;
     }
-    const body = compileBody(event.actions, path, null);
+    const body = compileBody(event.actions, path, null, event.on === 'create');
     switch (event.on) {
       case 'create':
         out.create.push(...body);
@@ -151,6 +151,9 @@ function compileObject(project: Project, name: string, error: Report): IrObject 
         break;
       case 'alarm':
         out.alarms[event.alarm as 0 | 1].push(...body);
+        break;
+      case 'interact':
+        out.interact.push(...body);
         break;
       default:
         out.step.push(buttonTest(event.on, event.button, body));

@@ -1,0 +1,70 @@
+{
+  "sprite": "spr_keeper",
+  "tileCollision": false,
+  "blocksSteps": true,
+  "variables": [],
+  "events": [
+    {
+      "on": "interact",
+      "actions": [
+        {
+          "do": "if",
+          "condition": "global.lantern == 0",
+          "then": [
+            {
+              "do": "show_message",
+              "text": "Ah, a traveller! No ship can find our isle since I lost my lantern."
+            },
+            {
+              "do": "ask",
+              "text": "Will you look for it?",
+              "then": [
+                {
+                  "do": "show_message",
+                  "text": "Bless you! I dropped it in the cave, up in the hills to the north east."
+                }
+              ],
+              "else": [
+                {
+                  "do": "show_message",
+                  "text": "Then we must wait in the dark."
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "do": "if",
+          "condition": "global.lantern == 1",
+          "then": [
+            {
+              "do": "play_sound",
+              "sound": "snd_lantern"
+            },
+            {
+              "do": "set_variable",
+              "variable": "global.lantern",
+              "value": "2"
+            },
+            {
+              "do": "show_message",
+              "text": "My lantern! Tonight the light will shine again."
+            }
+          ],
+          "else": [
+            {
+              "do": "if",
+              "condition": "global.lantern == 2",
+              "then": [
+                {
+                  "do": "show_message",
+                  "text": "The ships are coming home. Thank you, friend."
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

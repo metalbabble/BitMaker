@@ -27,6 +27,8 @@ export const NES = {
   /** Global variable space reserved in CPU RAM; see docs/specs/nes-runtime.md. */
   globalBytes: 256,
   maxTileCollisionSize: 16,
+  /** Battery-backed memory kept for saves, at the end of PRG RAM. Must match runtime/save.s. */
+  saveAddress: 0x7c00,
 } as const;
 
 /** Allowed room sizes in blocks. A 128x120 map with 200 instances exactly fits a bank. */

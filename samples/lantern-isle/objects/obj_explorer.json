@@ -1,6 +1,7 @@
 {
   "sprite": "spr_hero",
   "tileCollision": true,
+  "blocksSteps": false,
   "variables": [],
   "events": [
     {
@@ -87,6 +88,19 @@
         {
           "do": "destroy_instance",
           "target": "other"
+        },
+        {
+          "do": "show_message",
+          "text": "You found the lantern!"
+        }
+      ]
+    },
+    {
+      "on": "button_pressed",
+      "button": "a",
+      "actions": [
+        {
+          "do": "interact"
         }
       ]
     }

@@ -1,8 +1,9 @@
 /** Name resolution and type checking: syntax tree in, typed IR out. */
 import { GridSpeed, type Button, type Direction, type Project, type Variable, type VariableType } from '@bitmaker/format';
 import type { CallExpr, Expr, Pos, Stmt } from './ast.ts';
-import type { BuiltinField, IrCondition, IrExpr, IrStmt, Ref } from './ir.ts';
+import type { BuiltinField, IrCondition, IrExpr, IrStmt, IrText, Ref } from './ir.ts';
 import { ScriptError } from './parser.ts';
+import { parseText } from './text.ts';
 
 export const BUILTIN_FIELDS: Record<BuiltinField, VariableType> = {
   x: 'int',
@@ -45,6 +46,8 @@ export interface Scope {
   self: string;
   /** The object type `other` refers to; only collision events have one. */
   other: string | null;
+  /** Create events can run before the room is on screen, so nothing there may wait for the player. */
+  create: boolean;
 }
 
 const RANGES: Record<VariableType, [number, number]> = {
@@ -154,8 +157,71 @@ export class Checker {
         const [sound] = this.args(c, 1);
         return { kind: 'sound', sound: this.resourceName(sound!, this.scope.project.sounds, 'sound') };
       }
+      case 'message_show':
+        return { kind: 'message', text: this.message(c) };
+      case 'draw_text': {
+        const [x, y, text] = this.args(c, 3);
+        const parts = this.text(text!);
+        if (parts.some((p) => typeof p !== 'string')) {
+          throw new ScriptError('draw_text cannot show variables; use draw_number for the number', text!.pos, 'script-argument');
+        }
+        return { kind: 'draw_text', text: parts.join(''), ...this.position(x!, y!) };
+      }
+      case 'draw_number': {
+        const [x, y, value] = this.args(c, 3);
+        return { kind: 'draw_number', value: this.valueFor(value!, 'int', value!.pos), ...this.position(x!, y!) };
+      }
+      case 'draw_sprite': {
+        const [x, y, sprite, image] = this.args(c, 4);
+        return {
+          kind: 'draw_sprite',
+          sprite: this.resourceName(sprite!, this.scope.project.sprites, 'sprite'),
+          image: this.valueFor(image!, 'byte', image!.pos),
+          ...this.position(x!, y!),
+        };
+      }
+      case 'interact':
+        this.args(c, 0);
+        this.notInCreate(c);
+        return { kind: 'interact' };
+      case 'game_save':
+        this.args(c, 0);
+        return { kind: 'save' };
+      case 'game_load':
+        this.args(c, 0);
+        return { kind: 'load' };
     }
     throw new ScriptError(`unknown function '${c.name}'`, c.pos, 'unknown-function');
+  }
+
+  private position(x: Expr, y: Expr): { x: IrExpr; y: IrExpr } {
+    return { x: this.valueFor(x, 'int', x.pos), y: this.valueFor(y, 'int', y.pos) };
+  }
+
+  private notInCreate(c: CallExpr): void {
+    if (!this.scope.create) return;
+    const message = `${c.name} cannot be used in a create event, because the room may not be on screen yet; use alarm_set(0, 1) and the alarm event`;
+    throw new ScriptError(message, c.pos, 'message-in-create');
+  }
+
+  private message(c: CallExpr): IrText {
+    const [text] = this.args(c, 1);
+    this.notInCreate(c);
+    return this.text(text!);
+  }
+
+  private text(e: Expr): IrText {
+    if (e.kind !== 'string') throw new ScriptError('expected text in double quotes', e.pos, 'script-argument');
+    const bad = /[^ -~\n]/u.exec(e.value);
+    if (bad) throw new ScriptError(`the font has no '${bad[0]}'; use plain English letters, digits and punctuation`, e.pos, 'text-character');
+    const parts = parseText(e.value);
+    if (!parts) throw new ScriptError('braces show a variable, as in {global.gold}', e.pos, 'text-variable');
+    return parts.map((p) => {
+      if (typeof p === 'string') return p;
+      const ref = this.resolve({ kind: 'name', ...p, pos: e.pos, namePos: e.pos });
+      if (ref.type === 'fixed') throw new ScriptError(`text can only show whole numbers; '${p.name}' is fixed`, e.pos, 'text-variable');
+      return ref;
+    });
   }
 
   private args(c: CallExpr, count: number): Expr[] {
@@ -227,6 +293,8 @@ export class Checker {
       return { kind: 'literal', type, raw };
     }
     switch (e.kind) {
+      case 'string':
+        throw new ScriptError('expected a number, not text', e.pos, 'type-mismatch');
       case 'name': {
         const ref = this.resolve(e);
         return { kind: 'ref', type: ref.type === 'fixed' ? 'fixed' : 'int', ref };
@@ -294,6 +362,11 @@ export class Checker {
         const [x, y] = this.args(e, 2);
         return { kind: 'tile_solid', x: this.valueFor(x!, 'int', x!.pos), y: this.valueFor(y!, 'int', y!.pos) };
       }
+      if (e.name === 'message_ask') return { kind: 'ask', text: this.message(e) };
+      if (e.name === 'save_exists') {
+        this.args(e, 0);
+        return { kind: 'save_exists' };
+      }
       const [arg] = this.args(e, 1);
       const button = arg!.kind === 'name' ? BUTTONS[arg!.name] : undefined;
       if (!button) throw new ScriptError('expected a button such as btn_a', arg!.pos, 'script-argument');
@@ -305,7 +378,7 @@ export class Checker {
 }
 
 function isConditionFunction(name: string): boolean {
-  return ['button_held', 'button_pressed', 'button_released', 'tile_solid'].includes(name);
+  return ['button_held', 'button_pressed', 'button_released', 'tile_solid', 'message_ask', 'save_exists'].includes(name);
 }
 
 function toFixed(e: IrExpr): IrExpr {

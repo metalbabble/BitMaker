@@ -2,7 +2,7 @@ import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { HeadlessNes, type NesOptions } from '@bitmaker/emulator';
-import { formatDiagnostic, GameObject, type GameObjectInput, type Project } from '@bitmaker/format';
+import { formatDiagnostic, GameObject, TextStyle, type GameObjectInput, type Project } from '@bitmaker/format';
 import { buildNesRom } from '@bitmaker/target-nes/node';
 
 const solid = (size: number, color: string) => Array.from({ length: size }, () => color.repeat(size));
@@ -23,6 +23,7 @@ export function project(overrides: Partial<Project> = {}): Project {
     startRoom: 'room_a',
     globals: [],
     palettes: { backdrop: 0x0f, background: group, sprites: group },
+    text: TextStyle.parse({}),
     sprites: {
       spr_big: { width: 16, height: 16, palette: 0, frameDuration: 0, frames: [solid(16, '1')] },
       spr_small: { width: 8, height: 8, palette: 1, frameDuration: 0, frames: [solid(8, '2')] },

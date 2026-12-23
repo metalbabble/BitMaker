@@ -1,6 +1,7 @@
 {
   "sprite": "spr_coin",
   "tileCollision": false,
+  "blocksSteps": false,
   "variables": [],
   "events": []
 }

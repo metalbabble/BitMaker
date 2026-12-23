@@ -15,10 +15,16 @@ export type PadButton = keyof typeof BUTTONS;
 
 export const SCREEN = { width: 256, height: 240 } as const;
 
+/** Where BitMaker games keep saves; see docs/specs/text-and-saves.md. */
+const SAVE_START = 0x7c00;
+const SAVE_END = 0x8000;
+
 export interface NesOptions {
   /** Blanks the outer 8 pixels, as most TVs do. */
   hideEdges?: boolean;
   /** Receives every sound sample, from -1 to 1. Without it no sound is made, which is faster. */
+  /** What `readSave` returned earlier, as if the cartridge were put back in. */
+  save?: Uint8Array | undefined;
   sound?: { rate: number; onSample: (sample: number) => void };
 }
 
@@ -27,9 +33,10 @@ export class HeadlessNes {
   /** 256x240 pixels, 0xRRGGBB. */
   readonly frame = new Uint32Array(SCREEN.width * SCREEN.height);
   private readonly nes: NES;
+  private readonly battery: boolean;
   private readonly symbols: Record<string, number>;
 
-  constructor(rom: Uint8Array, symbols: Record<string, number> = {}, { hideEdges = false, sound }: NesOptions = {}) {
+  constructor(rom: Uint8Array, symbols: Record<string, number> = {}, { hideEdges = false, save, sound }: NesOptions = {}) {
     this.symbols = symbols;
     this.nes = new NES({
       emulateSound: sound !== undefined,
@@ -43,6 +50,8 @@ export class HeadlessNes {
       },
     });
     this.nes.loadROM(rom);
+    this.battery = (rom[6]! & 2) !== 0;
+    if (this.battery) save?.forEach((byte, i) => (this.memory[SAVE_START + i] = byte));
     (this.nes as unknown as { ppu: { clipToTvSize: boolean } }).ppu.clipToTvSize = hideEdges;
   }
 
@@ -61,13 +70,27 @@ export class HeadlessNes {
     this.nes.buttonUp(1, BUTTONS[button]);
   }
 
+  /** Whether the game keeps saves when the power is off. */
+  get hasSaves(): boolean {
+    return this.battery;
+  }
+
+  /** A copy of the memory that a cartridge battery keeps. */
+  readSave(): Uint8Array {
+    return Uint8Array.from(Array.prototype.slice.call(this.memory, SAVE_START, SAVE_END));
+  }
+
+  private get memory(): number[] | Uint8Array {
+    return (this.nes as unknown as { cpu: { mem: number[] | Uint8Array } }).cpu.mem;
+  }
+
   /** Reads CPU RAM by address or assembler label. */
   peek(at: number | string, offset = 0): number {
     const base = typeof at === 'number' ? at : this.symbols[at];
     if (base === undefined) throw new Error(`no symbol named '${at}'`);
     const address = base + offset;
     if (address >= 0x800) throw new Error(`$${address.toString(16)} is not in CPU RAM`);
-    return (this.nes as unknown as { cpu: { mem: ArrayLike<number> } }).cpu.mem[address]!;
+    return this.memory[address]!;
   }
 
   peek16(lo: number | string, hi: number | string, offset = 0): number {

@@ -48,6 +48,9 @@ q_slot:         .res 1          ; row within a 15-row screen of background memor
 q_tmp:          .res 1
 q_attr:         .res 8
 
+.globalzp q_row, q_col, q_hi, q_tmp, q_slot
+.global locate_row, first_column
+
 .segment "CODE"
 
 ; A = (address + offset) / 16

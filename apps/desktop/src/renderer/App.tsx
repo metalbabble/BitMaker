@@ -121,7 +121,7 @@ export function App() {
       ) : (
         <Welcome command={command} />
       )}
-      {rom && <PlayWindow rom={rom} onClose={() => setRom(null)} />}
+      {rom && <PlayWindow rom={rom} dir={state!.dir} onClose={() => setRom(null)} />}
       {error && (
         <div className="toast" role="alert">
           <span>{error}</span>

@@ -5,11 +5,13 @@ Version 1. Defined by `packages/format/src/schema.ts`; this page explains it.
 A project is a folder. One file per resource keeps version control diffs small.
 
 ```
-project.json          name, start room, globals, palettes
+project.json          name, start room, globals, palettes, text
 sprites/<name>.json
 tilesets/<name>.json
 objects/<name>.json
 rooms/<name>.json
+songs/<name>.json
+sounds/<name>.json
 build/                output; not part of the project
 ```
 
@@ -29,6 +31,7 @@ build/                output; not part of the project
 | `startRoom` | Room shown first |
 | `globals` | Variables read in scripts as `global.name` |
 | `palettes` | `backdrop`, plus four `background` and four `sprites` palettes of three colours |
+| `text` | Colours of messages and the status display; see [text-and-saves.md](text-and-saves.md#settings). Optional |
 
 Colours are NES palette numbers, 0-63. Colour 0 of every palette is the backdrop, and is
 transparent in sprites.
@@ -49,7 +52,8 @@ because that is the smallest area the NES can give its own background palette.
 
 ## Objects
 
-`sprite` (or null), `tileCollision` (built-in motion stops at solid blocks), `variables` and
+`sprite` (or null), `tileCollision` (built-in motion stops at solid blocks), `blocksSteps` (other
+instances cannot `grid_move` onto it; off if left out), `variables` and
 `events`. An object may have each event once. See [events-and-actions.md](events-and-actions.md).
 
 ## Rooms
@@ -58,7 +62,7 @@ because that is the smallest area the NES can give its own background palette.
 keeps in view, or null), `width` and `height` in blocks, `tiles` (rows of block numbers) and
 `instances` (`object`, `x`, `y` in pixels). Sizes for each camera are in [scrolling.md](scrolling.md).
 
-### `songs/<name>.json` and `sounds/<name>.json`
+## Songs and sounds
 
 A song has `format` (`famistudio`) and `source`, the lines of the exported file. A sound has `channel`
 and equally long `pitch`, `volume` and `tone` lists. See [audio.md](audio.md).

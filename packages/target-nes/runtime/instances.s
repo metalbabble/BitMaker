@@ -20,6 +20,7 @@ i_alarm0:       .res MAX_INSTANCES
 i_alarm1:       .res MAX_INSTANCES
 i_grid:         .res MAX_INSTANCES
 i_source:       .res MAX_INSTANCES
+i_facing:       .res MAX_INSTANCES
 i_user:         .res MAX_INSTANCES * USER_BYTES
 
 .segment "ZEROPAGE"
@@ -32,6 +33,7 @@ old_edge:       .res 1
 pair:           .res 1
 pair_a:         .res 1
 pair_b:         .res 1
+step_index:     .res 1
 
 .segment "CODE"
 
@@ -87,6 +89,8 @@ found:
     sta i_alarm0,x
     sta i_alarm1,x
     sta i_grid,x
+    lda #3                      ; down
+    sta i_facing,x
     lda arg_source
     sta i_source,x
     lda #0
@@ -275,6 +279,19 @@ done:
 .proc grid_move
     lda i_grid,x
     bne busy
+    sty step_index
+    lda grid_facing,y
+    sta i_facing,x
+    jsr block_ahead
+    ldy #MAX_INSTANCES-1
+someone:
+    lda #OBJ_BLOCKS_STEPS
+    jsr is_there
+    bcs busy                    ; someone is in the way
+    dey
+    bpl someone
+    ldy step_index
+    lda #0
     sta i_hspeed_lo,x
     sta i_vspeed_lo,x
     sta i_x_sub,x
@@ -289,7 +306,109 @@ busy:
     rts
 .endproc
 
+; px, py = the middle of the block instance X faces. Keeps X.
+.proc block_ahead
+    ldy i_facing,x
+    lda i_x_lo,x
+    clc
+    adc ahead_x_lo,y
+    sta px
+    lda i_x_hi,x
+    adc ahead_x_hi,y
+    sta px+1
+    lda i_y_lo,x
+    clc
+    adc ahead_y_lo,y
+    sta py
+    lda i_y_hi,x
+    adc ahead_y_hi,y
+    sta py+1
+    rts
+.endproc
+
+; Carry set if instance Y, not X itself, has a flag in A set and covers px, py. Keeps X and Y.
+.proc is_there
+    sta t1
+    stx t0
+    cpy t0
+    beq no
+    lda i_type,y
+    beq no
+    tax
+    lda obj_flags,x
+    and t1
+    beq no
+    sec
+    lda px
+    sbc i_x_lo,y
+    sta t1
+    lda px+1
+    sbc i_x_hi,y
+    bne no
+    lda t1
+    cmp obj_w,x
+    bcs no
+    sec
+    lda py
+    sbc i_y_lo,y
+    sta t1
+    lda py+1
+    sbc i_y_hi,y
+    bne no
+    lda t1
+    cmp obj_h,x
+    bcs no
+    ldx t0
+    sec
+    rts
+no:
+    ldx t0
+    clc
+    rts
+.endproc
+
+; Runs the interact event of the instance that instance X faces. Nothing happens during a grid step.
+; Keeps X, self and other.
+.proc interact
+    lda i_grid,x
+    bne nobody
+    jsr block_ahead
+    ldy #0
+find:
+    lda #OBJ_INTERACT
+    jsr is_there
+    bcs found
+    iny
+    cpy #MAX_INSTANCES
+    bne find
+nobody:
+    rts
+found:
+    lda self
+    pha
+    lda other
+    pha
+    txa
+    pha
+    tya
+    tax
+    DISPATCH evt_interact_lo, evt_interact_hi
+    pla
+    tax
+    pla
+    sta other
+    pla
+    sta self
+    rts
+.endproc
+
 .segment "RODATA"
+; By direction: left, right, up, down.
+ahead_x_lo:     .byte <(8-16), 8+16, 8, 8
+ahead_x_hi:     .byte >(8-16), 0, 0, 0
+ahead_y_lo:     .byte 8, 8, <(8-16), 8+16
+ahead_y_hi:     .byte 0, 0, >(8-16), 0
+grid_facing:    .byte 0, 0, 0,  1, 1, 1,  2, 2, 2,  3, 3, 3
 grid_hspeed:    .byte <-1, <-2, <-4,  1, 2, 4,  0, 0, 0,  0, 0, 0
 grid_vspeed:    .byte 0, 0, 0,  0, 0, 0,  <-1, <-2, <-4,  1, 2, 4
 grid_frames:    .byte 16, 8, 4,  16, 8, 4,  16, 8, 4,  16, 8, 4

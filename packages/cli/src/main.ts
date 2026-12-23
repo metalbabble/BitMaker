@@ -6,7 +6,7 @@ import { encodePng, launchEmulator } from '@bitmaker/emulator/node';
 import { formatDiagnostic, hasErrors, type Diagnostic } from '@bitmaker/format';
 import { loadProject } from '@bitmaker/format/node';
 import { checkForNes, type Budget } from '@bitmaker/target-nes';
-import { buildNesRom, ToolchainError } from '@bitmaker/target-nes/node';
+import { buildNesRom, nameRom, ToolchainError } from '@bitmaker/target-nes/node';
 
 const USAGE = `Usage: pnpm bitmaker <command> <project folder> [options]
 
@@ -54,7 +54,7 @@ async function main(): Promise<number> {
   const rom = join(buildDir, 'game.nes');
   console.log(`Built ${rom} (${result.output.rom.length} bytes)`);
 
-  if (command === 'play') await launchEmulator(rom, process.env['BITMAKER_EMULATOR']);
+  if (command === 'play') await launchEmulator(await nameRom(rom, project.name), process.env['BITMAKER_EMULATOR']);
   if (command === 'build' && values.out) {
     await mkdir(dirname(resolve(values.out)), { recursive: true });
     await copyFile(rom, values.out);

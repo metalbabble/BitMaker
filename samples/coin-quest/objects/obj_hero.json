@@ -1,6 +1,7 @@
 {
   "sprite": "spr_hero",
   "tileCollision": true,
+  "blocksSteps": false,
   "variables": [],
   "events": [
     {
@@ -28,6 +29,19 @@
         {
           "do": "script",
           "code": "if (button_held(btn_left)) { hspeed = -1.5; }\nif (button_held(btn_right)) { hspeed = 1.5; }\nif (button_held(btn_up)) { vspeed = -1.5; }\nif (button_held(btn_down)) { vspeed = 1.5; }\nif (hspeed == 0 && vspeed == 0) { image_index = 0; }"
+        },
+        {
+          "do": "draw_sprite",
+          "sprite": "spr_coin",
+          "image": "0",
+          "x": "20",
+          "y": "12"
+        },
+        {
+          "do": "draw_number",
+          "value": "global.score",
+          "x": "30",
+          "y": "12"
         }
       ]
     },

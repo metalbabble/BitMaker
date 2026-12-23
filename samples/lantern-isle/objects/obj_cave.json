@@ -1,6 +1,7 @@
 {
   "sprite": "spr_cave",
   "tileCollision": false,
+  "blocksSteps": false,
   "variables": [],
   "events": []
 }

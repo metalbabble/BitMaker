@@ -1,6 +1,7 @@
 {
   "sprite": "spr_slime",
   "tileCollision": true,
+  "blocksSteps": false,
   "variables": [
     {
       "name": "direction",

@@ -28,6 +28,10 @@ async function launch(userData: string): Promise<{ app: ElectronApplication; pag
     env: { ...process.env, BITMAKER_HIDDEN: '1', ...(packaged && { PATH: '/usr/bin:/bin' }) } as Record<string, string>,
     timeout: 8_000,
   });
+  // Closing with unsaved edits asks a question nobody can see: answer "Don't Save".
+  await app.evaluate(({ dialog }) => {
+    dialog.showMessageBoxSync = () => 2;
+  });
   const page = await app.firstWindow();
   page.setDefaultTimeout(5_000);
   const problems: string[] = [];
@@ -70,10 +74,10 @@ async function rename(page: Page, kind: string, name: string) {
   await page.locator('.tree-item[aria-current=true]', { hasText: name }).waitFor();
 }
 
-/** A hash of the Play window's picture. */
-const picture = (page: Page) =>
-  page.getByTestId('play-screen').evaluate((c) => {
-    const { data } = (c as HTMLCanvasElement).getContext('2d')!.getImageData(0, 0, 256, 240);
+/** A hash of the Play window's picture, or of its first `height` lines. */
+const picture = (page: Page, height = 240) =>
+  page.getByTestId('play-screen').evaluate((c, height) => {
+    const { data } = (c as HTMLCanvasElement).getContext('2d')!.getImageData(0, 0, 256, height);
     let hash = 0;
     const colors = new Set<number>();
     for (let i = 0; i < data.length; i += 4) {
@@ -82,7 +86,19 @@ const picture = (page: Page) =>
       hash = (hash * 31 + p) | 0;
     }
     return { hash, colors: colors.size };
-  });
+  }, height);
+
+/** Waits until a message has been typed out. Leaves out the lines with the blinking arrow. */
+async function settled(page: Page) {
+  let last = await picture(page, 205);
+  for (let same = 0, tries = 0; same < 4 && tries < 60; tries++) {
+    await page.waitForTimeout(100);
+    const now = await picture(page, 205);
+    same = now.colors > 3 && now.hash === last.hash ? same + 1 : 0;
+    last = now;
+  }
+  return last;
+}
 
 const tune = compose({ title: 'Level One', instruments: [{ volume: [12, 8, 4] }], parts: [['C4:20 E4:20 G4:20', 0]] });
 
@@ -261,6 +277,79 @@ async function makeGameFromNothing() {
   assert.ok(x > 142 && x <= 144, `the hero should stop at the wall, not at ${x}`);
 }
 
+/** Lantern Isle: messages in the editor, a question answered while playing, and a save that is kept until erased. */
+async function talkAndSave() {
+  const dir = join(work, 'lantern-isle');
+  await cp(join(appDir, '../../samples/lantern-isle'), dir, { recursive: true, filter: (f) => !f.endsWith('/build') });
+  const { app, page, problems } = await launch('user-3');
+  try {
+    await answerDialog(app, 'showOpenDialog', dir);
+    await button(page, 'Open project').click();
+    await page.locator('.tree-item', { hasText: 'Settings' }).click();
+    await shot(page, 'settings');
+    await page.locator('.tree-item', { hasText: 'obj_keeper' }).click();
+    assert.ok(await page.getByLabel('Block grid steps').isChecked());
+    await shot(page, 'dialogue');
+
+    // A new conversation
+    await page.locator('.tree-item', { hasText: 'obj_cave' }).click();
+    await page.getByLabel('New event').selectOption('interact');
+    await button(page, 'Add event').click();
+    await button(page, 'Ask yes or no').click();
+    await page.getByLabel('Question').fill('{global.nothing}?');
+    await page.locator('.action .problem-text', { hasText: 'nothing' }).waitFor();
+    await page.getByLabel('Question').fill('Go in?\nIt is dark.\nReally?');
+    await page.getByText('Takes 2 boxes.').waitFor();
+    await button(page, 'Show message').dragTo(page.getByTestId('drop-actions[0].then[0]'));
+    await page.getByTestId('action-actions[0].then[0]').getByLabel('Message').fill('Brave!');
+    await page.getByText('None. Your game is ready to play.').waitFor();
+    await shot(page, 'question');
+
+    // Save at the stone, and find the save again after closing the window
+    const press = async (key: string, wait: number) => {
+      await page.keyboard.down(key);
+      await page.waitForTimeout(60);
+      await page.keyboard.up(key);
+      await page.waitForTimeout(wait);
+    };
+    const play = async () => {
+      await button(page, 'Play').click();
+      await page.getByTestId('play-screen').waitFor();
+      return settled(page);
+    };
+    const stop = async () => {
+      await page.keyboard.press('Escape');
+      await page.getByTestId('play-screen').waitFor({ state: 'detached' });
+    };
+    const first = await play();
+    await shot(page, 'play-message');
+    await press('KeyX', 500);
+    await press('ArrowRight', 500);
+    await press('ArrowRight', 300);
+    await press('KeyX', 300);
+    await settled(page);
+    await shot(page, 'play-question');
+    await press('KeyX', 300);
+    await settled(page);
+    await stop();
+    const second = await play();
+    await shot(page, 'play-welcome-back');
+    assert.notEqual(second.hash, first.hash, 'the game should offer to continue');
+    await button(page, 'Erase save').click();
+    await page.waitForTimeout(200);
+    assert.equal((await settled(page)).hash, first.hash, 'without a save the game starts as it did');
+    await stop();
+    assert.equal((await play()).hash, first.hash, 'the save stays erased');
+    await stop();
+    assert.deepEqual(problems, [], 'the app logged problems');
+  } catch (e) {
+    await shot(page, 'failure-talk');
+    throw e;
+  } finally {
+    await app.close();
+  }
+}
+
 async function openTheSample() {
   const dir = join(work, 'coin-quest');
   await cp(join(appDir, '../../samples/coin-quest'), dir, { recursive: true, filter: (f) => !f.endsWith('/build') });
@@ -340,7 +429,7 @@ async function openTheSample() {
 }
 
 try {
-  const results = await Promise.allSettled([makeGameFromNothing(), openTheSample()]);
+  const results = await Promise.allSettled([makeGameFromNothing(), openTheSample(), talkAndSave()]);
   const failures = results.flatMap((r) => (r.status === 'rejected' ? [r.reason] : []));
   for (const f of failures) console.error(f);
   if (failures.length) process.exitCode = 1;

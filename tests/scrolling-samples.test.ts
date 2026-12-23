@@ -67,11 +67,13 @@ test.concurrent('Sky Hop: the hills lead to the tower, and the tower to the flag
   expect(find(nes, hero), 'the flag leads back to the hills').not.toBeNull();
 });
 
-test.concurrent('Lantern Isle: walk to the cave, take the lantern, and come back out in the same place', async () => {
+test.concurrent('Lantern Isle: hear of the lantern, fetch it from the cave, save, and continue another day', async () => {
   const { project, nes } = await start('lantern-isle');
   const [traveller, explorer] = [typeOf(project, 'obj_traveller'), typeOf(project, 'obj_explorer')];
   const island = project.rooms['room_island']!;
-  const solid = solidIn(project, island);
+  const ground = solidIn(project, island);
+  const blocking = island.instances.filter((i) => project.objects[i.object]!.blocksSteps);
+  const solid = (x: number, y: number) => ground(x, y) || blocking.some((i) => i.x === x && i.y === y);
   const at = (name: string) => island.instances.find((i) => i.object === name)!;
   const [from, to] = [at('obj_traveller'), at('obj_cave')];
 
@@ -89,6 +91,20 @@ test.concurrent('Lantern Isle: walk to the cave, take the lantern, and come back
   }
   const path = paths.get(`${to.x},${to.y}`)!;
   expect(path.length).toBeGreaterThan(20);
+  /** Reads a message to its end and closes it. */
+  const next = (game = nes) => {
+    game.run(170);
+    expect(game.peek('box_open')).toBe(1);
+    game.run(2, 'a');
+    game.run(12);
+  };
+  const face = (button: PadButton) => (nes.run(3, button), nes.run(5), nes.run(2, 'a'));
+  next();
+  face('left');
+  next(); // the keeper has lost his lantern
+  next(); // yes, we will look for it
+  next();
+  expect(nes.peek('box_open')).toBe(0);
   for (const button of path) {
     nes.run(3, button);
     nes.run(16);
@@ -97,7 +113,35 @@ test.concurrent('Lantern Isle: walk to the cave, take the lantern, and come back
   expect(find(nes, explorer)).toEqual({ x: 112, y: 192 });
   nes.run(9 * 16 + 4, 'up');
   expect(nes.peek('g_lantern')).toBe(1);
-  nes.run(12 * 16, 'down');
+  next();
+  const cave = nes.peek('room_now');
+  for (let i = 0; i < 240 && nes.peek('room_now') === cave; i++) nes.run(1, 'down');
   nes.run(15);
   expect(find(nes, traveller)).toEqual({ x: to.x, y: to.y + 16 });
+
+  // Back to the keeper. The first step of the way there led into the cave from below or beside it.
+  const opposite = { left: 'right', right: 'left', up: 'down', down: 'up' } as Record<PadButton, PadButton>;
+  expect(path.at(-1)).toBe('up');
+  for (const button of path.slice(0, -1).reverse()) {
+    nes.run(3, opposite[button]);
+    nes.run(16);
+  }
+  expect(find(nes, traveller)).toEqual({ x: from.x, y: from.y });
+  face('left');
+  next();
+  expect(nes.peek('g_lantern')).toBe(2);
+
+  // The stone is two blocks to the right of where we started.
+  nes.run(3, 'right');
+  nes.run(16);
+  face('right');
+  next();
+  next();
+  const again = await boot(project, 20, { save: nes.readSave() });
+  next(again); // continue
+  again.run(40);
+  expect(again.peek('g_lantern')).toBe(2);
+  const stone = at('obj_stone');
+  expect(find(again, traveller)).toEqual({ x: stone.x, y: stone.y + 16 });
+  expect(again.peek('box_open')).toBe(0);
 });

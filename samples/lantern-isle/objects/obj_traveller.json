@@ -1,6 +1,7 @@
 {
   "sprite": "spr_hero",
   "tileCollision": true,
+  "blocksSteps": false,
   "variables": [],
   "events": [
     {
@@ -99,6 +100,15 @@
               "room": "room_cave"
             }
           ]
+        }
+      ]
+    },
+    {
+      "on": "button_pressed",
+      "button": "a",
+      "actions": [
+        {
+          "do": "interact"
         }
       ]
     }

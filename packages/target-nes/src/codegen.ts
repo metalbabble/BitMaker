@@ -4,11 +4,14 @@
  * Conventions in event code (docs/specs/nes-runtime.md): X always holds `self`, 16-bit results
  * go in `acc`, `tmp` is the second operand, and A and Y are free.
  */
-import type { IrCondition, IrExpr, IrStmt, Program, Ref } from '@bitmaker/compiler';
+import type { IrCondition, IrExpr, IrStmt, IrText, Program, Ref } from '@bitmaker/compiler';
 import type { Button, Camera, Diagnostic, Direction, Project, Variable, VariableType } from '@bitmaker/format';
+import { CHOSEN, GLYPHS, MORE } from './font.ts';
 import { encodePalettes, type Graphics } from './graphics.ts';
 import { NES } from './limits.ts';
+import { saveSignature } from './saves.ts';
 import { effectNumbers, encodeSounds, hasSound, SOUND_CHANNELS } from './sound.ts';
+import { encodeGlyphs, encodeMessage, type Usage } from './text.ts';
 
 const PAD_BITS: Record<Button, number> = { a: 128, b: 64, select: 32, start: 16, up: 8, down: 4, left: 2, right: 1 };
 const PAD_REGISTER = { held: 'pad', pressed: 'pad_pressed', released: 'pad_released' } as const;
@@ -47,9 +50,12 @@ function layOut(variables: Variable[]): { offsets: Record<string, number>; size:
 class EventWriter {
   private readonly lines: string[];
   private readonly layout: Layout;
-  private readonly numbers: Record<'objects' | 'rooms' | 'songs' | 'sounds', Map<string, number>>;
+  private readonly numbers: Record<'objects' | 'rooms' | 'songs' | 'sounds' | 'sprites', Map<string, number>>;
   private readonly project: Project;
   private labels = 0;
+  /** Encoded text, each once. Messages go in the room banks and labels beside the code. */
+  readonly messages = new Map<string, (string | number)[]>();
+  readonly drawn = new Map<string, (string | number)[]>();
 
   constructor(lines: string[], layout: Layout, numbers: EventWriter['numbers'], project: Project) {
     this.project = project;
@@ -141,7 +147,51 @@ class EventWriter {
         this.emit(`lda #${this.numbers.sounds.get(s.sound)}`, `sta sound_request+${channel}`);
         break;
       }
+      case 'message':
+        this.message(s.text, false);
+        break;
+      case 'draw_text': {
+        const label = this.textLabel(this.drawn, 'drawn', [...encodeGlyphs(s.text.replaceAll('\n', ' ')), 0]);
+        this.position(s.x, s.y);
+        this.emit(`lda #<${label}`, 'sta text_ptr', `lda #>${label}`, 'sta text_ptr+1', 'jsr draw_text');
+        break;
+      }
+      case 'draw_number':
+        this.position(s.x, s.y);
+        this.toAcc(s.value);
+        this.emit('jsr draw_number');
+        break;
+      case 'draw_sprite':
+        this.position(s.x, s.y);
+        this.toAcc(s.image);
+        this.emit(`ldy #${this.numbers.sprites.get(s.sprite)}`, 'jsr draw_sprite');
+        break;
+      case 'interact':
+        this.emit('jsr interact');
+        break;
+      case 'save':
+        this.emit('jsr game_save');
+        break;
+      case 'load':
+        this.emit('jsr game_load');
+        break;
     }
+  }
+
+  private textLabel(list: Map<string, (string | number)[]>, prefix: string, bytes: (string | number)[]): string {
+    const key = bytes.join();
+    if (!list.has(key)) list.set(key, bytes);
+    return `${prefix}__${[...list.keys()].indexOf(key)}`;
+  }
+
+  private message(text: IrText, asking: boolean): void {
+    const bytes = encodeMessage(text, asking, (ref) => {
+      const { lo, hi } = this.address(ref);
+      return { lo: lo.replace(/,x$/, ''), hi: hi.replace(/,x$/, '') };
+    });
+    const label = this.textLabel(this.messages, 'text', bytes);
+    this.emit(`lda #<${label}`, 'sta text_ptr', `lda #>${label}`, 'sta text_ptr+1', `lda #${label}_bank`, 'sta text_bank');
+    this.emit(asking ? 'jsr message_ask' : 'jsr message_show');
   }
 
   private position(x: IrExpr, y: IrExpr): void {
@@ -251,6 +301,13 @@ class EventWriter {
       case 'button':
         this.emit(`lda ${PAD_REGISTER[c.mode]}`, `and #${PAD_BITS[c.button]}`, `${when ? 'jne' : 'jeq'} ${target}`);
         return;
+      case 'ask':
+        this.message(c.text, true);
+        this.emit(`${when ? 'jcs' : 'jcc'} ${target}`);
+        return;
+      case 'save_exists':
+        this.emit('jsr save_exists', `${when ? 'jcs' : 'jcc'} ${target}`);
+        return;
       case 'tile_solid':
         this.position(c.x, c.y);
         this.emit('jsr solid_at', `${when ? 'jcs' : 'jcc'} ${target}`);
@@ -287,7 +344,7 @@ function subPixel(ref: Ref): string | null {
   return `i_${ref.name}_sub,${ref.scope === 'other' ? 'y' : 'x'}`;
 }
 
-/** Puts each room in the first bank with space, largest rooms first. */
+/** Puts each room and message in the first bank with space, largest first. */
 function packBanks(sizes: number[], roomBanks: number): { banks: number[]; homeless: number | null } {
   const free = new Array<number>(roomBanks).fill(NES.bankBytes);
   free[0]! -= NES.tileGraphicsBytes;
@@ -310,12 +367,12 @@ export interface GeneratedCode {
   diagnostics: Diagnostic[];
   globalBytes: number;
   largestObject: number;
-  /** Bytes used by tile graphics and rooms. */
+  /** Bytes used by tile graphics, rooms and messages. */
   dataBytes: number;
   roomBanks: number;
 }
 
-export function generate(project: Project, program: Program, graphics: Graphics): GeneratedCode {
+export function generate(project: Project, program: Program, graphics: Graphics, used: Usage): GeneratedCode {
   const diagnostics: Diagnostic[] = [];
   const lines: string[] = ['; Generated by BitMaker. Do not edit.', '.include "bitmaker.inc"', ''];
 
@@ -352,11 +409,11 @@ export function generate(project: Project, program: Program, graphics: Graphics)
     table(`${name}_hi`, labels.map((l) => `>${l}`));
   };
 
-  lines.push('.segment "GLOBALS"');
+  lines.push('.segment "GLOBALS"', 'globals:');
   for (const v of project.globals) lines.push(`g_${v.name}: .res ${sizeOf(v.type)}`, `.export g_${v.name}`);
 
   lines.push('', '.segment "CODE"');
-  const writer = new EventWriter(lines, layout, { objects, rooms, songs, sounds }, project);
+  const writer = new EventWriter(lines, layout, { objects, rooms, songs, sounds, sprites: spriteNumber }, project);
   writer.routine(
     'game_init',
     project.globals.map((v) => ({
@@ -379,6 +436,7 @@ export function generate(project: Project, program: Program, graphics: Graphics)
     step: event(`${o.name}__step`, o.step),
     alarm0: event(`${o.name}__alarm0`, o.alarms[0]),
     alarm1: event(`${o.name}__alarm1`, o.alarms[1]),
+    interact: event(`${o.name}__interact`, o.interact),
   }));
   const collisions = program.objects.flatMap((o) =>
     o.collisions
@@ -392,7 +450,7 @@ export function generate(project: Project, program: Program, graphics: Graphics)
 
   lines.push('', '.segment "RODATA"');
   lines.push(`start_room = ${rooms.get(project.startRoom)}`);
-  for (const kind of ['create', 'step', 'alarm0', 'alarm1'] as const) {
+  for (const kind of ['create', 'step', 'alarm0', 'alarm1', 'interact'] as const) {
     pointers(`evt_${kind}`, ['nothing', ...handlers.map((h) => h[kind])]);
   }
   table('col_a', [...collisions.map((c) => c.a), 0]);
@@ -404,7 +462,8 @@ export function generate(project: Project, program: Program, graphics: Graphics)
     const sprite = object.sprite === null ? undefined : project.sprites[object.sprite];
     return {
       sprite: object.sprite === null ? 0 : spriteNumber.get(object.sprite)!,
-      flags: object.tileCollision ? 1 : 0,
+      // Must match the OBJ_ constants in runtime/bitmaker.inc.
+      flags: (object.tileCollision ? 1 : 0) | (object.blocksSteps ? 2 : 0) | (o.interact.length > 0 ? 4 : 0),
       w: sprite?.width ?? 0,
       h: sprite?.height ?? 0,
       right: Math.max(0, (sprite?.width ?? 0) - 1),
@@ -431,6 +490,20 @@ export function generate(project: Project, program: Program, graphics: Graphics)
   });
   table('block_solid', graphics.blocks.map((b) => (b.solid ? 1 : 0)));
   table('block_palette', graphics.blocks.map((b) => b.palette));
+  if (used.features.has('MESSAGES')) {
+    lines.push(`box_block = ${graphics.boxStart}`, `glyph_more = ${GLYPHS.indexOf(MORE)}`, `glyph_chosen = ${GLYPHS.indexOf(CHOSEN)}`);
+    lines.push('.export box_block, glyph_more, glyph_chosen, message_glyphs');
+    table('message_glyphs', graphics.messageGlyphs);
+  }
+  if (used.features.has('STATUS')) {
+    lines.push(`status_palette = ${project.text.spritePalette}`, '.export status_palette, status_glyphs');
+    table('status_glyphs', graphics.statusGlyphs);
+  }
+  if (used.features.has('SAVES')) {
+    lines.push(`global_bytes = ${layout.globalBytes}`, '.export global_bytes, globals, save_signature');
+    table('save_signature', saveSignature(project));
+  }
+  [...writer.drawn.values()].forEach((bytes, i) => table(`drawn__${i}`, bytes));
   table('palette_data', encodePalettes(project.palettes));
 
   const encodedRooms = roomNames.map((name) => {
@@ -451,17 +524,26 @@ export function generate(project: Project, program: Program, graphics: Graphics)
     ];
   });
   const roomBanks = hasSound(project) ? NES.soundBank : NES.roomBanks;
-  const { banks, homeless } = packBanks(encodedRooms.map((r) => r.length), roomBanks);
+  const messages = [...writer.messages.values()];
+  const banked = [...encodedRooms, ...messages];
+  const { banks, homeless } = packBanks(banked.map((r) => r.length), roomBanks);
   if (homeless !== null) {
-    const message = 'the rooms do not fit in the cartridge; make some smaller or remove some';
-    diagnostics.push({ severity: 'error', code: 'too-much-data', where: `rooms/${roomNames[homeless]}.json`, message });
+    const message = 'the rooms and messages do not fit in the cartridge; make some smaller or remove some';
+    const where = homeless < roomNames.length ? `rooms/${roomNames[homeless]}.json` : 'project.json';
+    diagnostics.push({ severity: 'error', code: 'too-much-data', where, message });
   }
   // Two underscores keep a room named 'lo' apart from the table of low bytes.
   pointers('room', roomNames.map((name) => `room__${name}`));
-  table('room_bank', banks);
+  table('room_bank', banks.slice(0, roomNames.length));
   roomNames.forEach((name, i) => {
     lines.push('', `.segment "ROOMS${banks[i]}"`);
     table(`room__${name}`, encodedRooms[i]!);
+  });
+
+  messages.forEach((bytes, i) => {
+    const bank = banks[roomNames.length + i]!;
+    lines.push('', `.segment "ROOMS${bank}"`, `text__${i}_bank = ${bank}`);
+    table(`text__${i}`, bytes);
   });
 
   if (hasSound(project)) lines.push('', '.segment "SOUND"', ...encodeSounds(project));
@@ -475,6 +557,6 @@ export function generate(project: Project, program: Program, graphics: Graphics)
     globalBytes: layout.globalBytes,
     largestObject: layout.largestObject,
     roomBanks,
-    dataBytes: NES.tileGraphicsBytes + encodedRooms.reduce((sum, r) => sum + r.length, 0),
+    dataBytes: NES.tileGraphicsBytes + banked.reduce((sum, r) => sum + r.length, 0),
   };
 }

@@ -15,11 +15,11 @@ and shows how much of each NES limit is used. ROM bank sizes appear there after 
 | Sprite | Pencil, fill, box, select and move, copy and paste, flip, shift; frames with a live preview |
 | Tileset | The same pixel tools on 16x16 blocks; palette and solid per block |
 | Palettes | The NES colours, and what uses each palette |
-| Object | Sprite, tile collision, variables, events, and nested actions placed by click or drag |
+| Object | Sprite, tile collision, blocking grid steps, variables, events, and nested actions placed by click or drag |
 | Song | Import from FamiStudio, listen, replace with a new export |
 | Sound | Presets; draw pitch, volume and tone per frame; listen |
 | Room | Paint, fill and box for blocks; place and move instances with snapping; crowded scanlines striped; camera, followed object, size and zoom |
-| Settings | Name, first room, global variables, external emulator |
+| Settings | Name, first room, text colours, global variables, external emulator |
 
 Changing camera also gives the room a size that camera allows. Making a room smaller cuts off blocks and
 instances; undo brings them back. `BlockMap` redraws only the blocks that changed, which keeps painting
@@ -42,7 +42,8 @@ quick on the largest map.
 ## Actions
 
 `actions.ts` describes each action's title, group and fields; the forms are generated from it. A new
-action needs an entry there and no new form. `actionTree.ts` holds the pure edits to nested lists.
+action needs an entry there and no new form. Any action with `then` and `else` lists nests others. Messages say
+how many boxes they take, counted by the same code that lays them out for the ROM. `actionTree.ts` holds the pure edits to nested lists.
 
 ## Main process
 
@@ -56,7 +57,9 @@ action needs an entry there and no new form. `actionTree.ts` holds the pure edit
 
 - **Built in:** jsnes in a dialog, at the console's 60.1 frames per second, with keyboard and gamepad.
   The outer 8 pixels are hidden, as on most TVs. Has sound, with a Mute button.
-- **External:** opens the ROM in the chosen emulator, or Mesen.
+  Each project's save is kept in local storage under its folder, until Erase save.
+- **External:** opens the ROM in the chosen emulator, or Mesen. The ROM is named after the game, because
+  emulators name saves after the ROM.
 
 ## Packaging
 

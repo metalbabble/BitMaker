@@ -16,6 +16,9 @@ export type Ref =
   | { scope: 'self' | 'other'; builtin: true; name: BuiltinField; type: VariableType }
   | { scope: 'self' | 'other'; builtin: false; object: string; name: string; type: VariableType };
 
+/** Words and variables shown in a message box. */
+export type IrText = (string | Ref)[];
+
 export type IrExpr =
   /** `raw` is the 16-bit pattern, 0-65535. */
   | { kind: 'literal'; type: ValueType; raw: number }
@@ -29,7 +32,10 @@ export type IrCondition =
   | { kind: 'and' | 'or'; left: IrCondition; right: IrCondition }
   | { kind: 'not'; operand: IrCondition }
   | { kind: 'button'; mode: 'held' | 'pressed' | 'released'; button: Button }
-  | { kind: 'tile_solid'; x: IrExpr; y: IrExpr };
+  | { kind: 'tile_solid'; x: IrExpr; y: IrExpr }
+  /** Shows a message and waits for yes or no. */
+  | { kind: 'ask'; text: IrText }
+  | { kind: 'save_exists' };
 
 export type IrStmt =
   | { kind: 'set'; target: Ref; value: IrExpr }
@@ -44,7 +50,17 @@ export type IrStmt =
   | { kind: 'room'; room: string }
   /** Null stops the music. */
   | { kind: 'music'; song: string | null }
-  | { kind: 'sound'; sound: string };
+  | { kind: 'sound'; sound: string }
+  /** Shows a message and waits until it is closed. */
+  | { kind: 'message'; text: IrText }
+  /** Drawing lasts one frame, at a position on the screen. */
+  | { kind: 'draw_text'; text: string; x: IrExpr; y: IrExpr }
+  | { kind: 'draw_number'; value: IrExpr; x: IrExpr; y: IrExpr }
+  | { kind: 'draw_sprite'; sprite: string; image: IrExpr; x: IrExpr; y: IrExpr }
+  /** Runs the interact event of the instance ahead. */
+  | { kind: 'interact' }
+  | { kind: 'save' }
+  | { kind: 'load' };
 
 export interface IrObject {
   name: string;
@@ -53,6 +69,7 @@ export interface IrObject {
   /** Button events (in project order), then step events. */
   step: IrStmt[];
   alarms: [IrStmt[], IrStmt[]];
+  interact: IrStmt[];
   collisions: { with: string; body: IrStmt[] }[];
 }
 

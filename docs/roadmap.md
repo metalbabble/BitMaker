@@ -28,8 +28,11 @@ all three samples. CI runs on Gitea.
 
 ## 5. RPG and polish
 
-Text and dialogue boxes, status display, battery saves, remaining script features, sprite flipping,
-object code in several banks, characters that block a grid step. Sample: a small RPG.
+Done, see [specs/text-and-saves.md](specs/text-and-saves.md): messages and questions, status display, battery
+saves, and characters that can be talked to and block a grid step. Lantern Isle is now a small RPG.
+
+To do: `random`, loops, `/` and `%`, local variables, user scripts, `fixed * fixed`, sprite flipping, and object
+code in several banks.
 
 ## 6. Release
 
@@ -38,4 +41,4 @@ and a test on a real console.
 
 ## Later
 
-Free 8-way scrolling, drum samples, music in several banks, music tracker, assembly actions, object parents, other mappers and consoles.
+Free 8-way scrolling, fonts users can edit, several save slots, menus with more than two choices, drum samples, music in several banks, music tracker, assembly actions, object parents, other mappers and consoles.

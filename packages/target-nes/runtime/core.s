@@ -5,7 +5,11 @@
     .byte "NES", $1a
     .byte 8                     ; 8 x 16 KB PRG ROM
     .byte 0                     ; CHR RAM
+.ifdef SAVES
+    .byte $12, $00              ; mapper 1 (MMC1) with a battery
+.else
     .byte $10, $00              ; mapper 1 (MMC1)
+.endif
     .res 8, 0
 
 ; MMC1 can power on with any PRG bank at $C000, so each bank ends with a stub that resets the
@@ -40,6 +44,7 @@ pad:            .res 1
 pad_pressed:    .res 1
 pad_released:   .res 1
 pad_previous:   .res 1
+room_now:       .res 1
 room_next:      .res 1
 frame_count:    .res 1
 frame_ready:    .res 1          ; set by the main loop, cleared by NMI
@@ -113,6 +118,10 @@ main:
 :
 first_frame:
     inc frame_count
+.ifdef STATUS
+    lda #0
+    sta status_end
+.endif
     jsr read_pad
     jsr run_alarms
     jsr run_step
@@ -124,6 +133,7 @@ first_frame:
     jsr draw_sprites
     jmp main
 
+.global wait_frame, read_pad
 ; Hands the finished frame to NMI and waits until it is on screen.
 wait_frame:
     lda #1

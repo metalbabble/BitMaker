@@ -53,7 +53,7 @@ export function newProject(name: string): Project {
         [0x00, 0x10, 0x30],
         [0x07, 0x17, 0x27],
         [0x0a, 0x1a, 0x2a],
-        [0x01, 0x11, 0x21],
+        [0x01, 0x11, 0x30],
       ],
       sprites: [
         [0x0f, 0x16, 0x36],
@@ -62,6 +62,7 @@ export function newProject(name: string): Project {
         [0x07, 0x28, 0x38],
       ],
     },
+    text: { palette: 3, paper: 1, ink: 3, spritePalette: 0 },
     sprites: {},
     tilesets: { ts_start: starterTileset() },
     objects: {},
@@ -104,7 +105,7 @@ export function addResource(p: Project, kind: ResourceFolder, name: string, copy
     case 'tilesets':
       return putResource(p, kind, name, starterTileset());
     case 'objects': {
-      const blank: GameObject = { sprite: null, tileCollision: false, variables: [], events: [] };
+      const blank: GameObject = { sprite: null, tileCollision: false, blocksSteps: false, variables: [], events: [] };
       return putResource(p, kind, name, blank);
     }
     case 'rooms':

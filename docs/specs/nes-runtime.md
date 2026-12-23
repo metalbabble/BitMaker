@@ -9,8 +9,8 @@ MMC1 (mapper 1), 128 KB PRG ROM, 8 KB CHR RAM, 8 KB PRG RAM. See decision 4 in
 
 | Bank | Address | Holds |
 |---|---|---|
-| 0 | $8000 | Tile graphics, used only at boot, and rooms |
-| 1-5 | $8000 | Rooms. **Planned:** object code |
+| 0 | $8000 | Tile graphics, used only at boot, rooms and messages |
+| 1-5 | $8000 | Rooms and messages. **Planned:** object code |
 | 6 | $8000 | The sound engine, songs and effects, or rooms in a game without sound |
 | 7 | $C000, always mapped | Runtime, event code, tables |
 
@@ -27,7 +27,8 @@ and scrolling read the map. NMI maps the sound bank and then restores `prg_bank`
 | $0100-$01FF | Stack |
 | $0200-$02FF | Sprite (OAM) buffer |
 | $0300-$07FF | Instance slots, then globals (up to 256 bytes) |
-| $6000-$7FFF | PRG RAM (segment `WRAM`): video queue, map row addresses, placed instances; about 2.2 KB. Not cleared at boot. **Planned:** saves |
+| $6000-$7BFF | PRG RAM (segment `WRAM`): video queue, map row addresses, placed instances, message box rows. Not cleared at boot |
+| $7C00-$7FFF | Two copies of the save; see [text-and-saves.md](text-and-saves.md). Marked battery-backed only in games that save |
 
 ## Instances
 
@@ -47,6 +48,10 @@ bytes for the object's own variables.
 The main loop runs game logic, fills the OAM buffer, sets `frame_ready` and waits. NMI copies OAM, writes
 the video queue and sets the scroll only when `frame_ready` is set, so a slow frame repeats the last picture rather than
 showing a half-finished one. Rooms load with the display off.
+
+A message runs this loop itself, from inside an event, without the game logic; `message.s` keeps `self`
+and `other` for the event that is waiting. Engine files for messages, the status display and saves are only
+assembled when a game uses them (`FEATURES` in `src/text.ts`, passed as `-D`).
 
 ## Video queue
 

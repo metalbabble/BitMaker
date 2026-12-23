@@ -46,7 +46,15 @@ export type Action =
   | { do: 'goto_room'; room: string }
   | { do: 'play_music'; song: string }
   | { do: 'stop_music' }
-  | { do: 'play_sound'; sound: string };
+  | { do: 'play_sound'; sound: string }
+  | { do: 'show_message'; text: string }
+  | { do: 'ask'; text: string; then: Action[]; else?: Action[] | undefined }
+  | { do: 'draw_text'; text: string; x: string; y: string }
+  | { do: 'draw_number'; value: string; x: string; y: string }
+  | { do: 'draw_sprite'; sprite: string; image: string; x: string; y: string }
+  | { do: 'interact' }
+  | { do: 'save_game' }
+  | { do: 'load_game' };
 
 export const Action: z.ZodType<Action> = z.lazy(() =>
   z.discriminatedUnion('do', [
@@ -72,6 +80,14 @@ export const Action: z.ZodType<Action> = z.lazy(() =>
     z.strictObject({ do: z.literal('play_music'), song: Identifier }),
     z.strictObject({ do: z.literal('stop_music') }),
     z.strictObject({ do: z.literal('play_sound'), sound: Identifier }),
+    z.strictObject({ do: z.literal('show_message'), text: z.string() }),
+    z.strictObject({ do: z.literal('ask'), text: z.string(), then: z.array(Action), else: z.array(Action).optional() }),
+    z.strictObject({ do: z.literal('draw_text'), text: z.string(), x: Expression, y: Expression }),
+    z.strictObject({ do: z.literal('draw_number'), value: Expression, x: Expression, y: Expression }),
+    z.strictObject({ do: z.literal('draw_sprite'), sprite: Identifier, image: Expression, x: Expression, y: Expression }),
+    z.strictObject({ do: z.literal('interact') }),
+    z.strictObject({ do: z.literal('save_game') }),
+    z.strictObject({ do: z.literal('load_game') }),
   ]),
 );
 
@@ -85,12 +101,16 @@ export const GameEvent = z.discriminatedUnion('on', [
   z.strictObject({ on: z.literal('button_pressed'), button: Button, actions }),
   z.strictObject({ on: z.literal('button_released'), button: Button, actions }),
   z.strictObject({ on: z.literal('collision'), with: Identifier, actions }),
+  /** Another instance called `interact` while facing this one. */
+  z.strictObject({ on: z.literal('interact'), actions }),
 ]);
 
 export const GameObject = z.strictObject({
   sprite: Identifier.nullable().default(null),
   /** When true, built-in motion stops at solid tiles. */
   tileCollision: z.boolean().default(false),
+  /** When true, other instances cannot grid_move onto this one. */
+  blocksSteps: z.boolean().default(false),
   variables: z.array(Variable).default([]),
   events: z.array(GameEvent).default([]),
 });
@@ -165,6 +185,17 @@ export const Palettes = z.strictObject({
   sprites: PaletteGroup,
 });
 
+/** Colours of the message box and the status display. */
+export const TextStyle = z.strictObject({
+  /** Background palette of the message box. */
+  palette: z.int().min(0).max(3).default(0),
+  /** Colours of that palette, 0-3, for behind the letters and the letters themselves. */
+  paper: z.int().min(0).max(3).default(1),
+  ink: z.int().min(1).max(3).default(3),
+  /** Sprite palette of the status display. */
+  spritePalette: z.int().min(0).max(3).default(0),
+});
+
 export const ProjectFile = z.strictObject({
   format: z.literal(FORMAT_VERSION),
   name: z.string().min(1),
@@ -172,6 +203,7 @@ export const ProjectFile = z.strictObject({
   startRoom: Identifier,
   globals: z.array(Variable).default([]),
   palettes: Palettes,
+  text: TextStyle.prefault({}),
 });
 
 export type Variable = z.infer<typeof Variable>;
@@ -191,6 +223,7 @@ export type Room = z.infer<typeof Room>;
 export type Song = z.infer<typeof Song>;
 export type Sound = z.infer<typeof Sound>;
 export type Palettes = z.infer<typeof Palettes>;
+export type TextStyle = z.infer<typeof TextStyle>;
 export type ProjectFile = z.infer<typeof ProjectFile>;
 
 /** A whole project in memory. Resource maps are keyed by name, in sorted order. */

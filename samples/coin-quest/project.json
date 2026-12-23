@@ -29,5 +29,11 @@
       [15, 20, 52],
       [15, 18, 50]
     ]
+  },
+  "text": {
+    "palette": 0,
+    "paper": 1,
+    "ink": 3,
+    "spritePalette": 1
   }
 }

@@ -18,13 +18,18 @@
       "name": "lantern",
       "type": "byte",
       "initial": 0
+    },
+    {
+      "name": "started",
+      "type": "byte",
+      "initial": 0
     }
   ],
   "palettes": {
     "backdrop": 15,
     "background": [
       [10, 26, 42],
-      [1, 17, 33],
+      [1, 17, 49],
       [7, 23, 39],
       [23, 39, 56]
     ],
@@ -34,5 +39,11 @@
       [15, 0, 16],
       [15, 39, 48]
     ]
+  },
+  "text": {
+    "palette": 1,
+    "paper": 1,
+    "ink": 3,
+    "spritePalette": 3
   }
 }

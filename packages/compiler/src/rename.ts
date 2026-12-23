@@ -2,27 +2,33 @@
 import type { Action, GameEvent, Project, ResourceFolder, Variable } from '@bitmaker/format';
 import type { Expr, Pos, Stmt } from './ast.ts';
 import { parseExpression, parseScript, ScriptError } from './parser.ts';
+import { renameInMessage } from './text.ts';
 
 export type Rename = { from: string; to: string } & (
   | { kind: ResourceFolder | 'global' }
   | { kind: 'variable'; object: string }
 );
 
-type Role = 'objects' | 'rooms' | 'songs' | 'sounds' | 'self' | 'other' | 'global';
+type Role = 'sprites' | 'objects' | 'rooms' | 'songs' | 'sounds' | 'self' | 'other' | 'global';
 
-/** Calls whose first argument names a resource. */
-const RESOURCE_CALLS: Record<string, Role> = { room_goto: 'rooms', music_play: 'songs', sound_play: 'sounds' };
+/** Calls that name a resource, and in which argument. */
+const RESOURCE_CALLS: Record<string, { role: Role; at: number }> = {
+  room_goto: { role: 'rooms', at: 0 },
+  music_play: { role: 'songs', at: 0 },
+  sound_play: { role: 'sounds', at: 0 },
+  instance_create: { role: 'objects', at: 2 },
+  draw_sprite: { role: 'sprites', at: 2 },
+};
 
-interface Occurrence {
-  role: Role;
-  name: string;
-  pos: Pos;
-}
+type Occurrence = { pos: Pos } & ({ role: Role; name: string } | { role: 'text'; raw: string });
 
 function inExpression(e: Expr, out: Occurrence[]): void {
   switch (e.kind) {
     case 'name':
       out.push({ role: e.scope, name: e.name, pos: e.namePos });
+      break;
+    case 'string':
+      out.push({ role: 'text', raw: e.raw, pos: e.pos });
       break;
     case 'unary':
       inExpression(e.operand, out);
@@ -33,8 +39,8 @@ function inExpression(e: Expr, out: Occurrence[]): void {
       break;
     case 'call':
       e.args.forEach((arg, i) => {
-        const role = e.name === 'instance_create' && i === 2 ? 'objects' : (RESOURCE_CALLS[e.name] ?? null);
-        if (role && arg.kind === 'name') out.push({ role, name: arg.name, pos: arg.namePos });
+        const resource = RESOURCE_CALLS[e.name];
+        if (resource?.at === i && arg.kind === 'name') out.push({ role: resource.role, name: arg.name, pos: arg.namePos });
         else inExpression(arg, out);
       });
   }
@@ -65,18 +71,23 @@ function renameInText(source: string, kind: 'script' | 'expression', role: Role,
     throw e;
   }
   const lines = source.split('\n');
-  const hits = found.filter((o) => o.role === role && o.name === from);
+  const inText = (text: string) => (role === 'self' || role === 'global' ? renameInMessage(text, role, from, to) : text);
+  const hits = found.flatMap((o) => {
+    if (o.role === 'text') return [{ pos: o.pos, old: o.raw, now: inText(o.raw) }];
+    return o.role === role && o.name === from ? [{ pos: o.pos, old: from, now: to }] : [];
+  });
   // Work backwards so earlier columns stay valid.
-  for (const { pos } of hits.sort((a, b) => b.pos.line - a.pos.line || b.pos.column - a.pos.column)) {
+  for (const { pos, old, now } of hits.sort((a, b) => b.pos.line - a.pos.line || b.pos.column - a.pos.column)) {
     const line = lines[pos.line - 1]!;
     const start = pos.column - 1;
-    lines[pos.line - 1] = line.slice(0, start) + to + line.slice(start + from.length);
+    lines[pos.line - 1] = line.slice(0, start) + now + line.slice(start + old.length);
   }
   return lines.join('\n');
 }
 
 function renameInAction(action: Action, role: Role, from: string, to: string): Action {
   const expression = (text: string) => renameInText(text, 'expression', role, from, to);
+  const text = (value: string) => (role === 'self' || role === 'global' ? renameInMessage(value, role, from, to) : value);
   const list = (actions: Action[]) => actions.map((a) => renameInAction(a, role, from, to));
   const resource = (name: string, kind: Role) => (kind === role && name === from ? to : name);
   switch (action.do) {
@@ -108,6 +119,25 @@ function renameInAction(action: Action, role: Role, from: string, to: string): A
       return { ...action, song: resource(action.song, 'songs') };
     case 'play_sound':
       return { ...action, sound: resource(action.sound, 'sounds') };
+    case 'show_message':
+      return { ...action, text: text(action.text) };
+    case 'ask':
+      return { ...action, text: text(action.text), then: list(action.then), ...(action.else && { else: list(action.else) }) };
+    case 'draw_text':
+      return { ...action, x: expression(action.x), y: expression(action.y) };
+    case 'draw_number':
+      return { ...action, value: expression(action.value), x: expression(action.x), y: expression(action.y) };
+    case 'draw_sprite':
+      return {
+        ...action,
+        sprite: resource(action.sprite, 'sprites'),
+        image: expression(action.image),
+        x: expression(action.x),
+        y: expression(action.y),
+      };
+    case 'interact':
+    case 'save_game':
+    case 'load_game':
     case 'destroy_instance':
     case 'stop_music':
     case 'grid_move':
@@ -143,7 +173,7 @@ export function renameInProject(project: Project, rename: Rename): Project {
       return {
         ...project,
         sprites: renameKey(project.sprites, from, to),
-        objects: mapValues(project.objects, (o) => (o.sprite === from ? { ...o, sprite: to } : o)),
+        objects: mapValues(inEvents(() => 'sprites'), (o) => (o.sprite === from ? { ...o, sprite: to } : o)),
       };
     case 'tilesets':
       return {

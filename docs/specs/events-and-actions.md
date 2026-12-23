@@ -9,6 +9,7 @@
 | `alarm` | `alarm` 0-1 | When that alarm reaches zero |
 | `button_held` / `button_pressed` / `button_released` | `button` | Controller 1 |
 | `collision` | `with` (object) | Every frame while the two sprites' boxes overlap |
+| `interact` | | When another instance uses `interact()` facing this one |
 
 **Planned:** `destroy`, `animation_end`, `room_start`, `outside_room`.
 
@@ -32,6 +33,7 @@ step in the frame it was created.
 - `instance_destroy` frees the slot at once, but the rest of the event still runs.
 - Only the object that lists a collision event runs it. The other object is `other`.
 - Changing room removes every instance; globals stay. `goto_room` takes effect next frame.
+- A message stops everything but music until it is closed, in the middle of the event that shows it.
 - When all 24 slots are in use, creating an instance does nothing.
 - With `tileCollision`, an object that moves into a solid block is placed against its edge, and that
   axis's speed becomes 0. Only blocks it newly enters are checked, so an object that starts inside a
@@ -54,6 +56,13 @@ step in the frame it was created.
 | `destroy_instance` | `instance_destroy();` or `instance_destroy(other);` |
 | `set_alarm` | `alarm_set(alarm, frames);` |
 | `goto_room` | `room_goto(room);` |
+| `show_message` | `message_show("text");` |
+| `ask` | `if (message_ask("text")) { ... } else { ... }` |
+| `draw_text`, `draw_number`, `draw_sprite` | `draw_text(x, y, "text");` and so on |
+| `interact` | `interact();` |
+| `save_game`, `load_game` | `game_save();`, `game_load();` |
+
+Text, talking and saves are described in [text-and-saves.md](text-and-saves.md).
 
 Number fields hold BitScript expressions as text, so `"x + 8"` works anywhere `"8"` does.
 

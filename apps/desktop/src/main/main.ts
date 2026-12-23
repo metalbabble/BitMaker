@@ -4,7 +4,7 @@ import { fileURLToPath } from 'node:url';
 import { launchEmulator } from '@bitmaker/emulator/node';
 import { parseProject, type ProjectFiles } from '@bitmaker/format';
 import { readProjectFiles, writeProjectFiles } from '@bitmaker/format/node';
-import { buildNesRom, type Toolchain } from '@bitmaker/target-nes/node';
+import { buildNesRom, nameRom, type Toolchain } from '@bitmaker/target-nes/node';
 import { app, BrowserWindow, dialog, ipcMain, Menu, type MenuItemConstructorOptions } from 'electron';
 import type { Bridge, BuildReply, Command, METHODS, OpenedProject } from '../shared/bridge.ts';
 import { SettingsStore } from './settings.ts';
@@ -126,7 +126,7 @@ const handlers: Pick<Bridge, (typeof METHODS)[number]> = {
 
   playExternal: async (files) => {
     const { path, ...reply } = await build(files);
-    if (reply.rom) await launchEmulator(path, settings.current.emulator ?? undefined);
+    if (reply.rom) await launchEmulator(await nameRom(path, parseProject(files).project!.name), settings.current.emulator ?? undefined);
     return reply;
   },
 

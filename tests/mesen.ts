@@ -18,13 +18,13 @@ const FAILURES: Record<number, string> = {
   202: 'hardly drew anything',
 };
 
-/** Walks about for 700 frames. The exit code is a failure above, or how far into vertical blank writes went. */
+/** Walks about for 700 frames, pressing A now and then to close messages. The exit code is a failure above, or how far into vertical blank writes went. */
 const script = (frameCount: number) => `
 local frames, late, writes, last, lag, previous, on = 0, 0, 0, 0, 0, nil, false
 emu.addEventCallback(function()
   local phase, back = frames % 160, frames % 320 < 150
   local go = frames > 20
-  emu.setInput({ right = go and phase < 80, down = go and phase < 80, left = go and phase >= 80 and back, up = go and phase >= 80 and back }, 0)
+  emu.setInput({ right = go and phase < 80, down = go and phase < 80, left = go and phase >= 80 and back, up = go and phase >= 80 and back, a = frames % 24 < 3 }, 0)
 end, emu.eventType.inputPolled)
 emu.addMemoryCallback(function(_, value) on = (value & 24) ~= 0 end, emu.callbackType.write, 0x2001, 0x2001)
 emu.addMemoryCallback(function()

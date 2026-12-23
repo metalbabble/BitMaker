@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { HeadlessNes, SCREEN, type PadButton } from '@bitmaker/emulator';
 import { AudioOut } from './audio.ts';
+import { eraseSave, loadSave, storeSave } from './saves.ts';
 
 const KEYS: Record<string, PadButton> = {
   ArrowUp: 'up',
@@ -31,12 +32,14 @@ function gamepadButtons(): Set<PadButton> {
   return held;
 }
 
-export function PlayWindow({ rom, onClose }: { rom: Uint8Array; onClose: () => void }) {
+export function PlayWindow({ rom, dir, onClose }: { rom: Uint8Array; dir: string; onClose: () => void }) {
   const dialog = useRef<HTMLDialogElement>(null);
   const canvas = useRef<HTMLCanvasElement>(null);
   const [run, setRun] = useState(0);
   const [muted, setMuted] = useState(false);
   const audio = useRef<AudioOut | null>(null);
+  const [hasSaves, setHasSaves] = useState(false);
+  const erasing = useRef(false);
   const [crash, setCrash] = useState<string | null>(null);
 
   useEffect(() => {
@@ -50,7 +53,10 @@ export function PlayWindow({ rom, onClose }: { rom: Uint8Array; onClose: () => v
     const speaker = new AudioOut();
     audio.current = speaker;
     speaker.muted = muted;
-    const nes = new HeadlessNes(rom, {}, { hideEdges: true, sound: speaker.sound });
+    const nes = new HeadlessNes(rom, {}, { hideEdges: true, sound: speaker.sound, save: loadSave(dir) });
+    setHasSaves(nes.hasSaves);
+    let frames = 0;
+    const keep = () => nes.hasSaves && storeSave(dir, nes.readSave());
     const context = canvas.current!.getContext('2d')!;
     const image = context.createImageData(SCREEN.width, SCREEN.height);
     const out = new Uint32Array(image.data.buffer);
@@ -84,6 +90,7 @@ export function PlayWindow({ rom, onClose }: { rom: Uint8Array; onClose: () => v
         while (owed >= FRAME_MS) {
           nes.run(1);
           speaker.flush();
+          if (++frames % 60 === 0) keep();
           owed -= FRAME_MS;
         }
       } catch (e) {
@@ -107,8 +114,11 @@ export function PlayWindow({ rom, onClose }: { rom: Uint8Array; onClose: () => v
       removeEventListener('keyup', onKey);
       removeEventListener('blur', release);
       speaker.close();
+      if (erasing.current) eraseSave(dir);
+      else keep();
+      erasing.current = false;
     };
-  }, [rom, run]);
+  }, [rom, dir, run]);
 
   useEffect(() => {
     if (audio.current) audio.current.muted = muted;
@@ -122,6 +132,18 @@ export function PlayWindow({ rom, onClose }: { rom: Uint8Array; onClose: () => v
         <span>
           <kbd>↑↓←→</kbd> Move <kbd>X</kbd> A <kbd>Z</kbd> B <kbd>Enter</kbd> Start <kbd>Shift</kbd> Select
         </span>
+        {hasSaves && (
+          <button
+            tabIndex={-1}
+            onMouseDown={(e) => e.preventDefault()}
+            onClick={() => {
+              erasing.current = true;
+              setRun((r) => r + 1);
+            }}
+          >
+            Erase save
+          </button>
+        )}
         <button tabIndex={-1} aria-pressed={muted} onMouseDown={(e) => e.preventDefault()} onClick={() => setMuted((m) => !m)}>
           Mute
         </button>

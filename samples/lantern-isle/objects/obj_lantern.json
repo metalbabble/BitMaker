@@ -1,6 +1,7 @@
 {
   "sprite": "spr_lantern",
   "tileCollision": false,
+  "blocksSteps": false,
   "variables": [],
   "events": [
     {
@@ -8,7 +9,7 @@
       "actions": [
         {
           "do": "if",
-          "condition": "global.lantern == 1",
+          "condition": "global.lantern != 0",
           "then": [
             {
               "do": "destroy_instance",

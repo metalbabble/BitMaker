@@ -1,5 +1,6 @@
 import { createContext, useContext, useId, useState, type DragEvent } from 'react';
 import { Direction, type Action, type Diagnostic, type GameEvent, type Project } from '@bitmaker/format';
+import { countPages } from '@bitmaker/target-nes';
 import { infoFor, type ActionInfo, type FieldKind } from '../actions.ts';
 import { insertAction, moveAction, removeAction, replaceAction, type Path } from '../actionTree.ts';
 import { Check, namesToOptions, Select } from '../ui/Fields.tsx';
@@ -84,12 +85,15 @@ function DropZone({ path, empty = false }: { path: Path; empty?: boolean }) {
 }
 
 function ActionCard({ action, path, count }: { action: Action; path: Path; count: number }) {
-  const { apply, problems, selected, select } = useContext(EventContext)!;
+  const { apply, problems, selected, select, project, object } = useContext(EventContext)!;
   const info = infoFor(action.do);
   const key = pathText(path);
   const index = path.at(-1) as number;
   const parent = path.slice(0, -1);
   const found = problems.get(key) ?? [];
+  const typeOf = (scope: 'self' | 'global', name: string) =>
+    (scope === 'global' ? project.globals : project.objects[object]!.variables).find((v) => v.name === name)?.type;
+  const pages = action.do === 'show_message' || action.do === 'ask' ? countPages(action.text, action.do === 'ask', typeOf) : null;
   const set = (field: string, value: unknown) =>
     apply('Change action', (a) => replaceAction(a, path, { ...action, [field]: value } as Action), `${key}.${field}`);
 
@@ -119,7 +123,7 @@ function ActionCard({ action, path, count }: { action: Action; path: Path; count
         <strong>{info.title}</strong>
         <span className="action-fields">
           {info.fields
-            .filter((f) => f.kind !== 'code')
+            .filter((f) => f.kind !== 'code' && f.kind !== 'message')
             .map((f) => (
               <ActionField key={f.key} field={f} action={action} onChange={(v) => set(f.key, v)} />
             ))}
@@ -156,13 +160,24 @@ function ActionCard({ action, path, count }: { action: Action; path: Path; count
           onChange={(e) => set('code', e.target.value)}
         />
       )}
+      {(action.do === 'show_message' || action.do === 'ask') && (
+        <textarea
+          className="message"
+          aria-label={info.fields[0]!.label}
+          aria-invalid={found.length > 0}
+          rows={Math.max(2, action.text.split('\n').length)}
+          value={action.text}
+          onChange={(e) => set('text', e.target.value)}
+        />
+      )}
+      {pages !== null && pages > 1 && <p className="muted">Takes {pages} boxes. The player presses A between them.</p>}
       {found.map((d, i) => (
         <p key={i} className="problem-text">
           {d.line !== undefined && action.do === 'script' && `Line ${d.line}: `}
           {d.message}
         </p>
       ))}
-      {action.do === 'if' && (
+      {'then' in action && (
         <div className="branches">
           <ActionList actions={action.then} base={[...path, 'then']} />
           {action.else ? (
@@ -170,7 +185,7 @@ function ActionCard({ action, path, count }: { action: Action; path: Path; count
               <div className="else-row">
                 <strong>Otherwise</strong>
                 {action.else.length === 0 && (
-                  <button onClick={() => apply('Remove otherwise', (a) => replaceAction(a, path, { do: 'if', condition: action.condition, then: action.then }))}>
+                  <button onClick={() => apply('Remove otherwise', (a) => replaceAction(a, path, { ...action, else: undefined }))}>
                     Remove
                   </button>
                 )}
@@ -200,6 +215,15 @@ function ActionField({ field, action, onChange }: { field: ActionInfo['fields'][
       return <Select label={field.label} value={String(value)} options={namesToOptions(Object.keys(project.objects))} onChange={onChange} />;
     case 'room':
       return <Select label={field.label} value={String(value)} options={namesToOptions(Object.keys(project.rooms))} onChange={onChange} />;
+    case 'sprite':
+      return <Select label={field.label} value={String(value)} options={namesToOptions(Object.keys(project.sprites))} onChange={onChange} />;
+    case 'text':
+      return (
+        <label className="inline">
+          {field.label}
+          <input aria-label={field.label} value={String(value)} onChange={(e) => onChange(e.target.value)} />
+        </label>
+      );
     case 'song':
       return <Select label={field.label} value={String(value)} options={namesToOptions(Object.keys(project.songs))} onChange={onChange} />;
     case 'sound':

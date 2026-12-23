@@ -16,6 +16,7 @@ const EVENTS = [
   { value: 'button_pressed' as const, label: 'Button pressed' },
   { value: 'button_released' as const, label: 'Button released' },
   { value: 'collision' as const, label: 'Collision with' },
+  { value: 'interact' as const, label: 'Interact' },
 ];
 const BUTTONS: Button[] = ['up', 'down', 'left', 'right', 'a', 'b', 'start', 'select'];
 const title = (s: string) => s[0]!.toUpperCase() + s.slice(1);
@@ -26,6 +27,8 @@ function eventTitle(e: GameEvent): string {
       return 'Create';
     case 'step':
       return 'Step';
+    case 'interact':
+      return 'Interact';
     case 'alarm':
       return `Alarm ${e.alarm}`;
     case 'collision':
@@ -98,6 +101,7 @@ export function ObjectEditor({ project, name, diagnostics, focusEvent }: Props) 
           </span>
         </Field>
         <Check label="Stop at solid blocks" checked={object.tileCollision} onChange={(tileCollision) => edit('Change tile collision', (o) => ({ ...o, tileCollision }))} />
+        <Check label="Block grid steps" checked={object.blocksSteps} onChange={(blocksSteps) => edit('Change blocking', (o) => ({ ...o, blocksSteps }))} />
         <h3>Variables</h3>
         <p className="muted">Every instance has its own copy. Up to 16 bytes: a byte uses 1, others 2.</p>
         <VariableTable
@@ -206,7 +210,7 @@ function AddEvent({ project, object, onAdd }: { project: Project; object: GameOb
       ? { on, with: withObject, actions: [] }
       : on === 'alarm'
         ? { on, alarm, actions: [] }
-        : on === 'create' || on === 'step'
+        : on === 'create' || on === 'step' || on === 'interact'
           ? { on, actions: [] }
           : { on, button, actions: [] };
   const exists = object.events.some((e) => eventKey(e) === eventKey(event));

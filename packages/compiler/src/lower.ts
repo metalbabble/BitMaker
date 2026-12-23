@@ -6,6 +6,7 @@ import { parseExpression, parseScript, ScriptError } from './parser.ts';
 const START: Pos = { line: 1, column: 1 };
 const name = (text: string): Expr => ({ kind: 'name', scope: 'self', name: text, pos: START, namePos: START });
 const number = (value: number): Expr => ({ kind: 'number', value, fixed: false, pos: START });
+const text = (value: string): Expr => ({ kind: 'string', value, raw: '', pos: START });
 const call = (fn: string, ...args: Expr[]): Stmt => ({
   kind: 'call',
   call: { kind: 'call', name: fn, args, pos: START },
@@ -33,6 +34,16 @@ export function lowerAction(action: Action, nested: (actions: Action[], branch: 
           pos: START,
         },
       ];
+    case 'ask':
+      return [
+        {
+          kind: 'if',
+          condition: { kind: 'call', name: 'message_ask', args: [text(action.text)], pos: START },
+          then: nested(action.then, 'then'),
+          else: nested(action.else ?? [], 'else'),
+          pos: START,
+        },
+      ];
     case 'script':
       return parseScript(action.code);
     case 'set_motion':
@@ -53,5 +64,21 @@ export function lowerAction(action: Action, nested: (actions: Action[], branch: 
       return [call('music_stop')];
     case 'play_sound':
       return [call('sound_play', name(action.sound))];
+    case 'show_message':
+      return [call('message_show', text(action.text))];
+    case 'draw_text':
+      return [call('draw_text', parseExpression(action.x), parseExpression(action.y), text(action.text))];
+    case 'draw_number':
+      return [call('draw_number', ...[action.x, action.y, action.value].map(parseExpression))];
+    case 'draw_sprite': {
+      const [x, y, image] = [action.x, action.y, action.image].map(parseExpression) as [Expr, Expr, Expr];
+      return [call('draw_sprite', x, y, name(action.sprite), image)];
+    }
+    case 'interact':
+      return [call('interact')];
+    case 'save_game':
+      return [call('game_save')];
+    case 'load_game':
+      return [call('game_load')];
   }
 }

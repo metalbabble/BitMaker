@@ -1,0 +1,68 @@
+{
+  "sprite": null,
+  "tileCollision": false,
+  "blocksSteps": false,
+  "variables": [],
+  "events": [
+    {
+      "on": "create",
+      "actions": [
+        {
+          "do": "if",
+          "condition": "global.started == 0",
+          "then": [
+            {
+              "do": "set_alarm",
+              "alarm": 0,
+              "frames": "1"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "on": "alarm",
+      "alarm": 0,
+      "actions": [
+        {
+          "do": "set_variable",
+          "variable": "global.started",
+          "value": "1"
+        },
+        {
+          "do": "if",
+          "condition": "save_exists() && message_ask(\"Welcome back. Continue your journey?\")",
+          "then": [
+            {
+              "do": "load_game"
+            }
+          ],
+          "else": [
+            {
+              "do": "show_message",
+              "text": "Your boat ran aground on a dark shore.\nPress A to talk."
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "on": "step",
+      "actions": [
+        {
+          "do": "if",
+          "condition": "global.lantern == 1",
+          "then": [
+            {
+              "do": "draw_sprite",
+              "sprite": "spr_lantern",
+              "image": "0",
+              "x": "224",
+              "y": "16"
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

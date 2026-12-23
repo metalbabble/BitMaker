@@ -1,6 +1,7 @@
 {
   "sprite": "spr_hero",
   "tileCollision": true,
+  "blocksSteps": false,
   "variables": [
     {
       "name": "on_ground",

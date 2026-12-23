@@ -6,6 +6,7 @@
 oam_start:      .res 1          ; rotates so that crowded scanlines flicker instead of vanishing
 oam_index:      .res 1
 oam_left:       .res 1
+oam_first:      .res 1          ; where instances start, after the status display
 tile:           .res 1
 attributes:     .res 1
 rows:           .res 1
@@ -57,13 +58,26 @@ next:
     inx
     inx
     bne :-
+.ifdef STATUS
+    jsr copy_status
+.endif
     lda oam_start
     clc
     adc #17*4
-    sta oam_start
+    cmp oam_first
+    bcs :+
+    lda oam_first
+:   sta oam_start
     sta oam_index
+    lda #0                      ; 64 sprites, less the ones used already
+    sec
+    sbc oam_first
+    lsr a
+    lsr a
+    bne :+
     lda #64
-    sta oam_left
+:   sta oam_left
+    ldx #0
 loop:
     ldy i_type,x
     beq next
@@ -79,6 +93,55 @@ next:
     bne loop
     rts
 .endproc
+
+.ifdef STATUS
+; Copies the status display to the first sprites, which are drawn in front and never flicker.
+.proc copy_status
+    ldy status_end
+.ifdef MESSAGES
+    lda box_open
+    beq :+
+    ; An event is waiting for a message, so part of this frame's list may still be last frame's.
+    cpy status_shown
+    bcs :++
+    ldy status_shown
+    bcc :++
+:   sty status_shown
+:
+.endif
+    sty oam_first
+    ldx #0
+loop:
+    cpx oam_first
+    beq done
+    lda status,x
+.ifdef MESSAGES
+    ldy box_open
+    beq :+
+    sec
+    sbc box_clip
+    cmp #71
+    lda status,x
+    bcs :+
+    lda #$ff
+:
+.endif
+    sta oam,x
+    lda status+1,x
+    sta oam+1,x
+    lda status+2,x
+    sta oam+2,x
+    lda status+3,x
+    sta oam+3,x
+    inx
+    inx
+    inx
+    inx
+    bne loop
+done:
+    rts
+.endproc
+.endif
 
 ; X = instance, Y = sprite.
 .proc draw_one
@@ -122,6 +185,15 @@ column:
     lda draw_y
     cmp #239
     bcs hidden
+.ifdef MESSAGES
+    ldx box_open
+    beq :+
+    sec
+    sbc box_clip                ; hidden in the 71 places that touch the 64 lines of the box
+    cmp #71
+    bcc hidden
+:
+.endif
     lda oam_left
     beq done
     dec oam_left
@@ -138,7 +210,9 @@ column:
     inx
     inx
     inx
-    stx oam_index
+    bne :+
+    ldx oam_first
+:   stx oam_index
 hidden:
     inc tile
     lda draw_x

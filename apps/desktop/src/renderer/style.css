@@ -671,6 +671,12 @@ button[aria-pressed='true'] {
   text-align: left;
 }
 
+.message {
+  width: 100%;
+  max-width: 420px;
+  resize: vertical;
+}
+
 /* Status */
 .status {
   grid-area: status;

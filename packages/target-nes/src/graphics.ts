@@ -1,5 +1,7 @@
 import type { Palettes, Project, Sprite } from '@bitmaker/format';
+import { glyphRows, GLYPHS } from './font.ts';
 import { NES } from './limits.ts';
+import { NOTHING_USED, type Usage } from './text.ts';
 
 /** Encodes the 8x8 tile at (tx, ty), in tiles, as 16 bytes of 2-bitplane NES data. */
 export function encodeTile(rows: readonly string[], tx: number, ty: number): Uint8Array {
@@ -63,11 +65,40 @@ export interface Graphics {
   blocks: PackedBlock[];
   /** Index in `blocks` of each tileset's first block. */
   tilesetStart: Record<string, number>;
+  /** Index in `blocks` of the nine blocks that draw the message box. */
+  boxStart: number;
+  /** Tile of each character in the font's order, or 0 when the game does not use it. */
+  messageGlyphs: number[];
+  statusGlyphs: number[];
   backgroundTiles: number;
   spriteTiles: number;
 }
 
-export function packGraphics(project: Project): Graphics {
+/** Tiles of the box's border, clockwise from the top left. A thin line with cut corners. */
+function borderTiles(ink: number, paper: number) {
+  const draw = (at: (x: number, y: number) => boolean) => {
+    const rows = Array.from({ length: 8 }, (_, y) => Array.from({ length: 8 }, (_, x) => (at(x, y) ? ink : paper)).join(''));
+    return encodeTile(rows, 0, 0);
+  };
+  const corner = (right: boolean, bottom: boolean) =>
+    draw((x, y) => {
+      const [a, b] = [right ? 7 - x : x, bottom ? 7 - y : y];
+      return (a >= 4 && b === 3) || (a === 3 && b >= 4);
+    });
+  return {
+    tl: corner(false, false),
+    tr: corner(true, false),
+    bl: corner(false, true),
+    br: corner(true, true),
+    top: draw((_, y) => y === 3),
+    bottom: draw((_, y) => y === 4),
+    left: draw((x) => x === 3),
+    right: draw((x) => x === 4),
+    blank: draw(() => false),
+  };
+}
+
+export function packGraphics(project: Project, used: Usage = NOTHING_USED): Graphics {
   const background = new PatternTable();
   const foreground = new PatternTable();
 
@@ -85,6 +116,28 @@ export function packGraphics(project: Project): Graphics {
     }
   }
 
+  const { palette, paper, ink } = project.text;
+  const boxStart = blocks.length;
+  if (used.features.has('MESSAGES')) {
+    const t = borderTiles(ink, paper);
+    for (const tiles of [
+      [t.tl, t.top, t.left, t.blank],
+      [t.top, t.top, t.blank, t.blank],
+      [t.top, t.tr, t.blank, t.right],
+      [t.left, t.blank, t.left, t.blank],
+      [t.blank, t.blank, t.blank, t.blank],
+      [t.blank, t.right, t.blank, t.right],
+      [t.left, t.blank, t.bl, t.bottom],
+      [t.blank, t.blank, t.bottom, t.bottom],
+      [t.blank, t.right, t.bottom, t.br],
+    ]) {
+      blocks.push({ tiles: tiles.map((tile) => background.addUnique(tile)) as PackedBlock['tiles'], palette, solid: false });
+    }
+  }
+  const glyphs = (chars: Set<string>, colour: number, table: PatternTable) =>
+    [...GLYPHS].map((c) => (chars.has(c) ? table.addUnique(encodeTile(glyphRows(c, ink, colour), 0, 0)) : 0));
+  const messageGlyphs = glyphs(used.message, paper, background);
+
   // The drawing code steps through consecutive tiles, so sprite tiles are not shared yet.
   const sprites = Object.entries(project.sprites).map(([name, sprite]): PackedSprite => {
     const cols = sprite.width / 8;
@@ -96,6 +149,8 @@ export function packGraphics(project: Project): Graphics {
     return { name, sprite, baseTile, cols, rows };
   });
 
+  const statusGlyphs = glyphs(used.status, 0, foreground);
+
   const chr = new Uint8Array(NES.tilesPerTable * 16 * 2);
   chr.set(background.bytes(), 0);
   chr.set(foreground.bytes(), NES.tilesPerTable * 16);
@@ -104,6 +159,9 @@ export function packGraphics(project: Project): Graphics {
     sprites,
     blocks,
     tilesetStart,
+    boxStart,
+    messageGlyphs,
+    statusGlyphs,
     backgroundTiles: background.tiles.length,
     spriteTiles: foreground.tiles.length,
   };

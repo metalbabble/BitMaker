@@ -11,12 +11,12 @@ export class ScriptError extends Error {
 }
 
 interface Token {
-  type: 'number' | 'name' | 'symbol' | 'end';
+  type: 'number' | 'string' | 'name' | 'symbol' | 'end';
   text: string;
   pos: Pos;
 }
 
-const TOKEN = /(\s+|\/\/[^\n]*)|(\d+(?:\.\d+)?)|([A-Za-z_][A-Za-z0-9_]*)|(&&|\|\||==|!=|<=|>=|\+=|-=|[-+*<>=!(){};,.])/y;
+const TOKEN = /(\s+|\/\/[^\n]*)|(\d+(?:\.\d+)?)|([A-Za-z_][A-Za-z0-9_]*)|("(?:[^"\\\n]|\\[n"\\])*")|(&&|\|\||==|!=|<=|>=|\+=|-=|[-+*<>=!(){};,.])/y;
 
 function tokenize(source: string): Token[] {
   const tokens: Token[] = [];
@@ -27,6 +27,7 @@ function tokenize(source: string): Token[] {
     const at = TOKEN.lastIndex;
     const pos = { line, column: at - lineStart + 1 };
     const m = TOKEN.exec(source);
+    if (!m && source[at] === '"') throw new ScriptError('this text needs a closing " on the same line; use \\n for a new line', pos);
     if (!m) throw new ScriptError(`unexpected character '${source[at]}'`, pos);
     if (m[1] !== undefined) {
       for (let i = at; i < TOKEN.lastIndex; i++) {
@@ -37,7 +38,7 @@ function tokenize(source: string): Token[] {
       }
       continue;
     }
-    tokens.push({ type: m[2] ? 'number' : m[3] ? 'name' : 'symbol', text: m[0], pos });
+    tokens.push({ type: m[2] ? 'number' : m[3] ? 'name' : m[4] ? 'string' : 'symbol', text: m[0], pos });
   }
   tokens.push({ type: 'end', text: 'end of script', pos: { line, column: source.length - lineStart + 1 } });
   return tokens;
@@ -65,7 +66,7 @@ class Parser {
   }
 
   private is(text: string): boolean {
-    return this.token.type !== 'end' && this.token.text === text;
+    return this.token.type !== 'end' && this.token.type !== 'string' && this.token.text === text;
   }
 
   private accept(text: string): boolean {
@@ -159,6 +160,11 @@ class Parser {
     if (this.token.type === 'number') {
       const { text } = this.next();
       return { kind: 'number', value: Number(text), fixed: text.includes('.'), pos };
+    }
+    if (this.token.type === 'string') {
+      const raw = this.next().text;
+      const value = raw.slice(1, -1).replace(/\\(.)/g, (_, c: string) => (c === 'n' ? '\n' : c));
+      return { kind: 'string', value, raw, pos };
     }
     const { text } = this.identifier();
     if (this.accept('.')) {

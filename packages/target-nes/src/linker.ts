@@ -17,7 +17,7 @@ ${banks
   .join('\n')}
   OAMRAM: start = $0200, size = $0100, type = rw;
   RAM: start = $0300, size = $0500, type = rw;
-  WRAM: start = $6000, size = $2000, type = rw;
+  WRAM: start = $6000, size = ${size(NES.saveAddress - 0x6000)}, type = rw;
 }
 SEGMENTS {
   ZEROPAGE: load = ZP, type = zp;

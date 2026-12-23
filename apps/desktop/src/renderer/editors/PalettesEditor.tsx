@@ -24,8 +24,12 @@ function withColor(p: Project, s: Slot, value: number): Project {
 }
 
 function usersOf(p: Project, group: 'background' | 'sprites', palette: number): string[] {
-  if (group === 'sprites') return Object.entries(p.sprites).filter(([, s]) => s.palette === palette).map(([n]) => n);
-  return Object.values(p.tilesets).flatMap((t) => t.blocks.filter((b) => b.palette === palette).map((b) => b.name));
+  if (group === 'sprites') {
+    const names = Object.entries(p.sprites).filter(([, s]) => s.palette === palette).map(([n]) => n);
+    return p.text.spritePalette === palette ? ['status text', ...names] : names;
+  }
+  const names = Object.values(p.tilesets).flatMap((t) => t.blocks.filter((b) => b.palette === palette).map((b) => b.name));
+  return p.text.palette === palette ? ['message box', ...names] : names;
 }
 
 export function PalettesEditor({ project }: { project: Project }) {

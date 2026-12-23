@@ -157,6 +157,7 @@ test('renaming songs and sounds updates actions and scripts', () => {
   const s = new Store();
   let p = addResource(addResource(newProject('Test'), 'sounds', 'snd_a'), 'objects', 'obj_a');
   p = putResource(p, 'songs', 'song_a', compose({ title: 'A', instruments: [{ volume: [9] }], parts: [['C4:9', 0]] }));
+  p = addResource(p, 'sprites', 'spr_a');
   const actions: Action[] = [{ do: 'play_music', song: 'song_a' }, { do: 'play_sound', sound: 'snd_a' }, say('music_play(song_a); sound_play(snd_a);')];
   p.objects['obj_a'] = { ...p.objects['obj_a']!, events: [{ on: 'create', actions }] };
   s.load('/x', p, true);

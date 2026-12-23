@@ -18,7 +18,7 @@ Work in this order; each step gives the next something to check against.
    lower it to the script function in `packages/compiler/src/lower.ts`. Describe its form in
    `apps/desktop/src/renderer/actions.ts`, and update `rename.ts` if it holds names or expressions. For an event, extend
    `GameEvent`, `compile.ts` and the dispatch tables.
-5. **Tests.** A ROM test in `tests/runtime.test.ts` for the behaviour, and a case in
+5. **Tests.** A ROM test for the behaviour (`tests/runtime.test.ts`, or the file for its area), and a case in
    `tests/compiler.test.ts` for each mistake a user can make.
 6. **Finish.** Remove any **Planned** mark, run `pnpm verify`, then ask the `spec-guardian` agent to
    review, and `nes-reviewer` if you changed the runtime.

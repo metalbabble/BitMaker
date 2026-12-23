@@ -12,7 +12,7 @@ export function listeningProject(what: { song: Song } | { sound: Sound }): Proje
   return {
     ...p,
     ...('song' in what ? { songs: { heard: what.song } } : { sounds: { heard: what.sound } }),
-    objects: { obj_player: { sprite: null, tileCollision: false, variables: [], events: [{ on: 'create', actions: [action] }] } },
+    objects: { obj_player: { sprite: null, tileCollision: false, blocksSteps: false, variables: [], events: [{ on: 'create', actions: [action] }] } },
     rooms: { room_start: { ...room, instances: [{ object: 'obj_player', x: 0, y: 0 }] } },
   };
 }

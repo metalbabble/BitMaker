@@ -47,6 +47,11 @@ step events of common objects.
 - `dir_left dir_right dir_up dir_down`
 - `btn_a btn_b btn_select btn_start btn_up btn_down btn_left btn_right`
 
+## Text
+
+Text in double quotes can only be given to functions that show it. `\n` starts a new line, and `\"` and `\\` are a
+quote and a backslash. In messages, `{name}` or `{global.name}` shows a variable; renaming the variable updates it.
+
 ## Functions
 
 | Function | |
@@ -58,6 +63,12 @@ step events of common objects.
 | `music_play(song);` `music_stop();` | See [audio.md](audio.md) |
 | `sound_play(sound);` | |
 | `room_goto(room);` | |
+| `message_show("text");` | These are explained in [text-and-saves.md](text-and-saves.md) |
+| `message_ask("text")` | Condition: true for Yes |
+| `draw_text(x, y, "text");` `draw_number(x, y, value);` `draw_sprite(x, y, sprite, image);` | On the screen, for one frame |
+| `interact();` | |
+| `game_save();` `game_load();` | |
+| `save_exists()` | Condition |
 | `floor(value)` | Rounds down to an `int` |
 | `button_held(b)`, `button_pressed(b)`, `button_released(b)` | Conditions |
 | `tile_solid(x, y)` | Condition; false outside the room |
@@ -65,7 +76,7 @@ step events of common objects.
 ## Planned
 
 Local variables, `while` and `repeat`, `/` and `%`, `random(n)`, user-defined scripts with
-arguments, `fixed * fixed`, and text and sound functions.
+arguments, and `fixed * fixed`.
 
 ## Implementation
 

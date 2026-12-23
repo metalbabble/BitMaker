@@ -113,6 +113,7 @@ done:
 .global load_room
 .proc load_room
     tax
+    sta room_now
     lda #%10001000              ; NMI stays on so the music does. It leaves the PPU alone, as
     sta PPU_CTRL                ; frame_ready is 0
     lda #0

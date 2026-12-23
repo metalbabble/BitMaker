@@ -29,7 +29,8 @@ with a small, predictable cost per frame.
 
 `grid_move(direction, speed)` starts such a step. It sets the speed for 16, 8 or 4 frames, so normal
 motion does the moving and the wall check. It does nothing while a step is under way. Scripts that
-also set `hspeed` or `vspeed` will disturb it. Other objects do not block a step.
+also set `hspeed` or `vspeed` will disturb it. A step also stops for
+objects with `blocksSteps`; see [text-and-saves.md](text-and-saves.md#talking).
 
 If the followed object moves freely instead, the camera still works, but trails it block by block.
 

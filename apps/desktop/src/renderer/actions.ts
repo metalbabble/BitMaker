@@ -1,7 +1,7 @@
 /** How each action looks in the editor. The form is generated from `fields`. */
 import type { Action, Project } from '@bitmaker/format';
 
-export type FieldKind = 'expression' | 'condition' | 'variable' | 'code' | 'object' | 'room' | 'song' | 'sound' | 'flag' | 'alarm' | 'target' | 'direction' | 'speed';
+export type FieldKind = 'expression' | 'condition' | 'variable' | 'code' | 'object' | 'room' | 'song' | 'sound' | 'sprite' | 'text' | 'message' | 'flag' | 'alarm' | 'target' | 'direction' | 'speed';
 
 export interface ActionInfo<A extends Action = Action> {
   title: string;
@@ -87,6 +87,75 @@ export const ACTIONS: { [K in Action['do']]: ActionInfo<Extract<Action, { do: K 
     create: () => ({ do: 'script', code: '' }),
     fields: [{ key: 'code', label: 'Script', kind: 'code' }],
   },
+  show_message: {
+    title: 'Show message',
+    hint: 'Opens a text box and waits for A. {global.name} shows a variable.',
+    group: 'Text',
+    create: () => ({ do: 'show_message', text: 'Hello!' }),
+    fields: [{ key: 'text', label: 'Message', kind: 'message' }],
+  },
+  ask: {
+    title: 'Ask yes or no',
+    hint: 'Shows a message with Yes and No. Runs the actions inside for Yes.',
+    group: 'Text',
+    create: () => ({ do: 'ask', text: 'Are you sure?', then: [] }),
+    fields: [{ key: 'text', label: 'Question', kind: 'message' }],
+  },
+  draw_text: {
+    title: 'Draw text',
+    hint: 'Shows words at a place on the screen for one frame. Use it in a step event.',
+    group: 'Text',
+    create: () => ({ do: 'draw_text', text: 'SCORE', x: '16', y: '16' }),
+    fields: [
+      { key: 'text', label: 'Text', kind: 'text' },
+      { key: 'x', label: 'Screen X', kind: 'expression' },
+      { key: 'y', label: 'Screen Y', kind: 'expression' },
+    ],
+  },
+  draw_number: {
+    title: 'Draw number',
+    hint: 'Shows a number at a place on the screen for one frame. Use it in a step event.',
+    group: 'Text',
+    create: (p) => ({ do: 'draw_number', value: p.globals[0] ? `global.${p.globals[0].name}` : '0', x: '16', y: '24' }),
+    fields: [
+      { key: 'value', label: 'Number', kind: 'expression' },
+      { key: 'x', label: 'Screen X', kind: 'expression' },
+      { key: 'y', label: 'Screen Y', kind: 'expression' },
+    ],
+  },
+  draw_sprite: {
+    title: 'Draw sprite',
+    hint: 'Shows a sprite at a place on the screen for one frame, such as a heart. Use it in a step event.',
+    group: 'Text',
+    create: (p) => ({ do: 'draw_sprite', sprite: first(p.sprites), image: '0', x: '16', y: '16' }),
+    fields: [
+      { key: 'sprite', label: 'Sprite', kind: 'sprite' },
+      { key: 'image', label: 'Image', kind: 'expression' },
+      { key: 'x', label: 'Screen X', kind: 'expression' },
+      { key: 'y', label: 'Screen Y', kind: 'expression' },
+    ],
+  },
+  interact: {
+    title: 'Interact ahead',
+    hint: 'Runs the Interact event of whatever is one block ahead, such as someone to talk to.',
+    group: 'Instances',
+    create: () => ({ do: 'interact' }),
+    fields: [],
+  },
+  save_game: {
+    title: 'Save game',
+    hint: 'Keeps the global variables and the room when the power is off.',
+    group: 'Game',
+    create: () => ({ do: 'save_game' }),
+    fields: [],
+  },
+  load_game: {
+    title: 'Load game',
+    hint: 'Brings back the last save. Does nothing without one; test for that with save_exists().',
+    group: 'Game',
+    create: () => ({ do: 'load_game' }),
+    fields: [],
+  },
   goto_room: {
     title: 'Go to room',
     hint: 'Changes room on the next frame. Choose this room to restart it.',
@@ -117,5 +186,5 @@ export const ACTIONS: { [K in Action['do']]: ActionInfo<Extract<Action, { do: K 
   },
 };
 
-export const ACTION_GROUPS = ['Motion', 'Instances', 'Logic', 'Game', 'Sound'] as const;
+export const ACTION_GROUPS = ['Motion', 'Instances', 'Logic', 'Text', 'Game', 'Sound'] as const;
 export const infoFor = (kind: Action['do']) => ACTIONS[kind] as unknown as ActionInfo;

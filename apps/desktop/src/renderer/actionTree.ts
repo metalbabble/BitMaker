@@ -13,7 +13,7 @@ function editList(actions: Action[], path: Path, edit: (list: Action[], index: n
   if (typeof index !== 'number') throw new Error('an action path starts with a position');
   if (branch === undefined) return edit(actions, index);
   return actions.map((a, i) => {
-    if (i !== index || a.do !== 'if' || typeof branch === 'number') return a;
+    if (i !== index || !('then' in a) || typeof branch === 'number') return a;
     return { ...a, [branch]: editList(a[branch] ?? [], rest, edit) };
   });
 }
@@ -46,6 +46,6 @@ export function moveAction(actions: Action[], from: Path, to: Path): Action[] {
   const sweep = (list: Action[]): Action[] =>
     list
       .filter((a) => a !== REMOVED)
-      .map((a) => (a.do === 'if' ? { ...a, then: sweep(a.then), ...(a.else && { else: sweep(a.else) }) } : a));
+      .map((a) => ('then' in a ? { ...a, then: sweep(a.then), ...(a.else && { else: sweep(a.else) }) } : a));
   return sweep(inserted);
 }

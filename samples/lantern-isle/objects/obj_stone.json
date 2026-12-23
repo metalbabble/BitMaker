@@ -1,0 +1,36 @@
+{
+  "sprite": "spr_stone",
+  "tileCollision": false,
+  "blocksSteps": true,
+  "variables": [],
+  "events": [
+    {
+      "on": "interact",
+      "actions": [
+        {
+          "do": "ask",
+          "text": "The old stone hums. Save your journey?",
+          "then": [
+            {
+              "do": "set_variable",
+              "variable": "global.map_x",
+              "value": "x"
+            },
+            {
+              "do": "set_variable",
+              "variable": "global.map_y",
+              "value": "y + 16"
+            },
+            {
+              "do": "save_game"
+            },
+            {
+              "do": "show_message",
+              "text": "It will be remembered."
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

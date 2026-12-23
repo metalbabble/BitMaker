@@ -36,3 +36,9 @@ Newest last. To change one, add a new entry that says which it replaces.
     ca65 can read other files. Accepting only data tables costs little, because that is all exports hold.
 16. **Engine, songs and effects share one bank.** NMI then needs one bank switch and the code bank stays
     free. It limits a game to about 12.8 KB of sound.
+17. **Messages wait inside the event that shows them.** Dialogue then reads top to bottom, with no state
+    machine in every game. The cost is that nothing else moves meanwhile, as in the RPGs this is modelled on.
+18. **The status display is made of sprites.** It works with every camera and needs no scanline timing, which
+    MMC1 cannot give. The cost is 8 per line, shared with the game's sprites.
+19. **One save, written twice.** Real cartridges lose power mid-write. A signature of the game's globals and
+    rooms means an old save is ignored rather than loaded into the wrong variables.
