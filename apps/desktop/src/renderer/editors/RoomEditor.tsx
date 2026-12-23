@@ -1,23 +1,28 @@
 import { useEffect, useRef, useState, type PointerEvent } from 'react';
 import type { Project, Room } from '@bitmaker/format';
-import { NES, spritesPerLine } from '@bitmaker/target-nes';
+import { crowdedLines, NES, ROOM_SIZES } from '@bitmaker/target-nes';
 import { floodArea, line, rectBetween } from '../pixels.ts';
+import { resizeRoom, setCamera, setTiles } from '../rooms.ts';
 import { editResource, store } from '../store.ts';
-import { blit, blockColors, PixelCanvas, spriteColors, SpriteThumb, Thumb } from '../ui/Canvas.tsx';
+import { blit, blockColors, BlockMap, PixelCanvas, spriteColors, SpriteThumb, Thumb } from '../ui/Canvas.tsx';
 import { Check, Field, isTyping, namesToOptions, NumberInput, Select } from '../ui/Fields.tsx';
-import { useFit } from '../ui/useFit.ts';
+import { useFit, useSpace } from '../ui/useFit.ts';
 
 const CAMERAS = [
   { value: 'fixed' as const, label: 'Fixed (one screen)' },
-  { value: 'horizontal' as const, label: 'Horizontal (coming later)', disabled: true },
-  { value: 'vertical' as const, label: 'Vertical (coming later)', disabled: true },
-  { value: 'grid' as const, label: 'RPG grid (coming later)', disabled: true },
+  { value: 'horizontal' as const, label: 'Side to side' },
+  { value: 'vertical' as const, label: 'Up and down' },
+  { value: 'grid' as const, label: 'RPG map (block by block)' },
 ];
 const TOOLS = [
   { id: 'paint', label: 'Paint' },
   { id: 'fill', label: 'Fill' },
   { id: 'rectangle', label: 'Box' },
 ] as const;
+const ZOOMS = [
+  { value: 0, label: 'Fit' },
+  ...[0.5, 1, 2, 3].map((n) => ({ value: n, label: `${n * 100}%` })),
+];
 const SNAPS = [1, 4, 8, 16].map((n) => ({ value: n, label: n === 1 ? 'Off' : `${n} px` }));
 
 function sizeOf(project: Project, object: string): { w: number; h: number } {
@@ -25,12 +30,6 @@ function sizeOf(project: Project, object: string): { w: number; h: number } {
   const sprite = name ? project.sprites[name] : undefined;
   return { w: sprite?.width ?? 16, h: sprite?.height ?? 16 };
 }
-
-const setTiles = (tiles: number[][], cells: readonly (readonly [number, number])[], block: number): number[][] => {
-  const next = tiles.map((r) => [...r]);
-  for (const [x, y] of cells) if (next[y]?.[x] !== undefined) next[y]![x] = block;
-  return next;
-};
 
 export function RoomEditor({ project, name }: { project: Project; name: string }) {
   const room = project.rooms[name]!;
@@ -42,19 +41,25 @@ export function RoomEditor({ project, name }: { project: Project; name: string }
   const [block, setBlock] = useState(1);
   const [chosenObject, setObject] = useState('');
   const object = objects.includes(chosenObject) ? chosenObject : (objects[0] ?? '');
-  const [snap, setSnap] = useState(8);
+  const [snap, setSnap] = useState(room.camera === 'grid' ? 16 : 8);
+  const [zoom, setZoom] = useState(0);
   const [grid, setGrid] = useState(true);
   const [draft, setDraft] = useState<Room | null>(null);
   const [selected, setSelected] = useState<number | null>(null);
   const drag = useRef<{ x: number; y: number; startX: number; startY: number; grabX: number; grabY: number } | null>(null);
   const surface = useRef<HTMLDivElement>(null);
-  const scale = useFit(room.height * 16, 0.5, 1.5, 4);
+  const fit = useFit(NES.screen.height, 0.5, 1.5, 4);
+  const space = useSpace();
+  const scale = zoom || fit;
+  const scrolls = room.camera !== 'fixed';
+  const sizes = ROOM_SIZES[room.camera];
+  const mostInstances = scrolls ? NES.maxPlacedInstances : NES.maxInstances;
 
   const shown = draft ?? room;
   const width = room.width * 16;
   const height = room.height * 16;
   const instance = selected === null ? undefined : shown.instances[selected];
-  const crowded = spritesPerLine(project, shown).flatMap((n, y) => (n > NES.spritesPerScanline ? [y] : []));
+  const crowded = crowdedLines(project, shown);
   const edit = (label: string, change: (r: Room) => Room, merge?: string) => editResource('rooms', name, label, change, merge);
 
   const position = (e: PointerEvent) => {
@@ -101,7 +106,7 @@ export function RoomEditor({ project, name }: { project: Project; name: string }
       drag.current = { ...p, startX: p.x, startY: p.y, grabX: p.x - i.x, grabY: p.y - i.y };
       return;
     }
-    if (!object || room.instances.length >= NES.maxInstances) return;
+    if (!object || room.instances.length >= mostInstances) return;
     const at = { x: Math.floor(p.x / snap) * snap, y: Math.floor(p.y / snap) * snap };
     setSelected(room.instances.length);
     setDraft({ ...room, instances: [...room.instances, { object, ...at }] });
@@ -162,20 +167,6 @@ export function RoomEditor({ project, name }: { project: Project; name: string }
     return () => removeEventListener('keydown', listener);
   }, []);
 
-  const paint = (image: ImageData) => {
-    shown.tiles.forEach((row, y) =>
-      row.forEach((t, x) => {
-        const b = tileset?.blocks[t];
-        if (b) blit(image, b.pixels, blockColors(project.palettes, b.palette), x * 16, y * 16);
-      }),
-    );
-    for (const i of shown.instances) {
-      const spriteName = project.objects[i.object]?.sprite;
-      const sprite = spriteName ? project.sprites[spriteName] : undefined;
-      if (sprite) blit(image, sprite.frames[0]!, spriteColors(project.palettes, sprite.palette), i.x, i.y);
-    }
-  };
-
   return (
     <div className="page with-side">
       <div className="stack">
@@ -202,7 +193,13 @@ export function RoomEditor({ project, name }: { project: Project; name: string }
             </label>
           )}
           <Check label="Grid" checked={grid} onChange={setGrid} />
+          {scrolls && (
+            <label className="inline">
+              Zoom <Select label="Zoom" value={zoom} options={ZOOMS} onChange={setZoom} />
+            </label>
+          )}
         </div>
+        <div className="room-view" style={scrolls ? { maxHeight: Math.max(space, NES.screen.height * fit + 16) } : {}}>
         <div
           ref={surface}
           data-testid="room-surface"
@@ -213,31 +210,40 @@ export function RoomEditor({ project, name }: { project: Project; name: string }
           onPointerUp={up}
           onContextMenu={(e) => e.preventDefault()}
         >
-          <PixelCanvas width={width} height={height} scale={scale} paint={paint} />
+          <BlockMap tiles={shown.tiles} blocks={tileset?.blocks} palettes={project.palettes} scale={scale} />
           {grid && <div className="room-grid" />}
-          {crowded.map((y) => (
-            <div key={y} className="crowded" style={{ top: y * scale, height: scale }} />
+          {crowded.map(({ y, from, to }) => (
+            <div key={y} className="crowded" style={{ top: y * scale, height: scale, left: from * scale, width: (to - from) * scale }} />
           ))}
           {shown.instances.map((i, n) => {
             const { w, h } = sizeOf(project, i.object);
-            const bare = !project.objects[i.object]?.sprite;
-            if (!bare && n !== selected) return null;
+            const sprite = project.sprites[project.objects[i.object]?.sprite ?? ''];
             return (
               <div
                 key={n}
-                className={`instance ${n === selected && layer === 'objects' ? 'selected' : ''} ${bare ? 'bare' : ''}`}
+                className={`instance ${n === selected && layer === 'objects' ? 'selected' : ''} ${sprite ? '' : 'bare'}`}
                 style={{ left: i.x * scale, top: i.y * scale, width: w * scale, height: h * scale }}
               >
-                {bare && '?'}
+                {sprite ? (
+                  <PixelCanvas
+                    width={w}
+                    height={h}
+                    scale={scale}
+                    paint={(image) => blit(image, sprite.frames[0]!, spriteColors(project.palettes, sprite.palette), 0, 0)}
+                  />
+                ) : (
+                  '?'
+                )}
               </div>
             );
           })}
+        </div>
         </div>
         <p className="muted">
           {crowded.length > 0
             ? 'Striped lines have more than 8 hardware sprites side by side, so some will flicker there.'
             : layer === 'blocks'
-              ? 'Right-click paints the first block. TVs may hide the outer 8 pixels.'
+              ? scrolls ? 'Right-click paints the first block. The camera shows 16 x 15 blocks at a time.' : 'Right-click paints the first block. TVs may hide the outer 8 pixels.'
               : 'Click to place, drag to move, right-click or Delete to remove.'}
         </p>
       </div>
@@ -272,7 +278,10 @@ export function RoomEditor({ project, name }: { project: Project; name: string }
               ))}
             </div>
             <p className="muted">
-              {room.instances.length} of {NES.maxInstances} instances placed. Ones created during play share the same limit.
+              {room.instances.length} of {mostInstances} instances placed.{' '}
+              {scrolls
+                ? `Up to ${NES.maxInstances} can be active near the screen.`
+                : 'Ones created during play share the same limit.'}
             </p>
             {instance && selected !== null && (
               <>
@@ -295,8 +304,46 @@ export function RoomEditor({ project, name }: { project: Project; name: string }
           <Select label="Tileset" value={room.tileset} options={namesToOptions(Object.keys(project.tilesets))} onChange={(t) => edit('Change tileset', (r) => ({ ...r, tileset: t }))} />
         </Field>
         <Field label="Camera">
-          <Select label="Camera" value={room.camera} options={CAMERAS} onChange={(camera) => edit('Change camera', (r) => ({ ...r, camera }))} />
+          <Select
+            label="Camera"
+            value={room.camera}
+            options={CAMERAS}
+            onChange={(camera) => {
+              store.edit('Change camera', (p) => ({ ...p, rooms: { ...p.rooms, [name]: setCamera(p, p.rooms[name]!, camera) } }));
+              if (camera === 'grid') setSnap(16);
+              setSelected(null);
+            }}
+          />
         </Field>
+        {scrolls && (
+          <>
+            <Field label="Camera follows">
+              <Select label="Camera follows" value={room.follow ?? ''} options={namesToOptions(objects)} onChange={(follow) => edit('Change followed object', (r) => ({ ...r, follow }))} />
+            </Field>
+            <div className="pair">
+              {(['width', 'height'] as const).map((side) => {
+                const [min, max] = sizes[side];
+                if (min === max) return null;
+                const label = side === 'width' ? 'Width in blocks' : 'Height in blocks';
+                return (
+                  <Field key={side} label={label}>
+                    <NumberInput
+                      label={label}
+                      value={room[side]}
+                      min={min}
+                      max={max}
+                      onCommit={(n) => {
+                        edit('Resize room', (r) => (side === 'width' ? resizeRoom(r, n, r.height) : resizeRoom(r, r.width, n)));
+                        setSelected(null);
+                      }}
+                    />
+                  </Field>
+                );
+              })}
+            </div>
+            <p className="muted">A screen is 16 x 15 blocks. Making a room smaller removes what no longer fits.</p>
+          </>
+        )}
         <Check
           label="The game starts here"
           checked={project.startRoom === name}

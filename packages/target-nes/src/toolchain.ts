@@ -6,7 +6,7 @@ import { promisify } from 'node:util';
 import { linkerConfig } from './linker.ts';
 
 const run = promisify(execFile);
-const RUNTIME_SOURCES = ['core', 'instances', 'sprites'];
+const RUNTIME_SOURCES = ['core', 'camera', 'room', 'instances', 'sprites'];
 
 export class ToolchainError extends Error {}
 

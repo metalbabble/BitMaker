@@ -1,0 +1,28 @@
+{
+  "format": 1,
+  "name": "Sky Hop",
+  "target": "nes",
+  "startRoom": "room_hills",
+  "globals": [
+    {
+      "name": "coins",
+      "type": "byte",
+      "initial": 0
+    }
+  ],
+  "palettes": {
+    "backdrop": 33,
+    "background": [
+      [49, 48, 32],
+      [7, 23, 26],
+      [15, 22, 38],
+      [15, 0, 16]
+    ],
+    "sprites": [
+      [15, 22, 54],
+      [7, 40, 56],
+      [15, 20, 52],
+      [15, 26, 48]
+    ]
+  }
+}

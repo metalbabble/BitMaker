@@ -167,3 +167,16 @@ describe.concurrent('drawing', () => {
     expect(seen.size).toBe(10);
   });
 });
+
+test.concurrent('fast objects stop flush against walls on every side', async () => {
+  const at = async (code: string) => {
+    const hero = object({ sprite: 'spr_big', tileCollision: true, events: [{ on: 'create', actions: script(code) }] });
+    const nes = await boot(world({ obj_a: hero }, [{ object: 'obj_a', x: 101, y: 90 }]), 100);
+    return [nes.peek('i_x_lo'), nes.peek('i_y_lo')];
+  };
+  // The wall is one block thick all round a 256x240 room.
+  expect(await at('hspeed = 7;')).toEqual([224, 90]);
+  expect(await at('hspeed = -7;')).toEqual([16, 90]);
+  expect(await at('vspeed = 2.75;')).toEqual([101, 208]);
+  expect(await at('vspeed = -2.75;')).toEqual([101, 16]);
+});

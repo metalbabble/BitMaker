@@ -46,6 +46,7 @@ export function room(instances: { object: string; x: number; y: number }[]): Pro
   return {
     tileset: 'ts_a',
     camera: 'fixed',
+    follow: null,
     width: 16,
     height: 15,
     tiles: Array.from({ length: 15 }, (_, y) => Array.from({ length: 16 }, (_, x) => edge(x, y))),

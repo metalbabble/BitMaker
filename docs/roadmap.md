@@ -1,6 +1,6 @@
 # Roadmap
 
-**Current milestone: 3.** Update this line when a milestone is finished.
+**Current milestone: 4.** Update this line when a milestone is finished.
 
 ## 1. Thin slice (done)
 
@@ -15,19 +15,22 @@ external emulators, and a macOS package with cc65 inside.
 Left over: build and test the Windows and Linux packages on those systems. Do it with CI in milestone
 6, or sooner if someone needs them.
 
-## 3. Scrolling
+## 3. Scrolling (done)
 
-See [specs/scrolling.md](specs/scrolling.md). Cheaper wall checks first, then `horizontal`,
-`vertical`, `grid`, and activating instances near the camera. Samples: a platformer and an overworld.
+See [specs/scrolling.md](specs/scrolling.md): `horizontal`, `vertical` and `grid` cameras, instances that
+load near the screen, cheaper wall checks that stop flush, and rooms spread over seven ROM banks.
+Samples: Sky Hop (platformer) and Lantern Isle (overworld).
 
 ## 4. Sound
 
-See [specs/audio.md](specs/audio.md). Includes the first real use of ROM bank switching.
+See [specs/audio.md](specs/audio.md). Rooms already keep their own bank mapped while they run, so music
+needs a way to switch banks from NMI and back. NMI also has only about 3 scanlines to spare after a
+column upload, so play sound after the video writes.
 
 ## 5. RPG and polish
 
 Text and dialogue boxes, status display, battery saves, remaining script features, sprite flipping,
-object code in several banks. Sample: a small RPG.
+object code in several banks, characters that block a grid step. Sample: a small RPG.
 
 ## 6. Release
 

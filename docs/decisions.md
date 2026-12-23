@@ -27,3 +27,8 @@ Newest last. To change one, add a new entry that says which it replaces.
     libraries. Each platform is packaged on that platform, using its own copy.
 12. **The editor checks the whole project after every edit.** It is simple and always right. If large
     projects make typing feel slow, move the check to a worker before trying to make it incremental.
+13. **Rooms are stored uncompressed, one per bank at most.** Wall checks and scrolling need any block at
+    once, and seven banks hold about 112 KB. This caps a map at 128x120. Compression into PRG RAM is
+    possible later without changing the project format.
+14. **All cameras share one engine.** Fixed rooms use the same loading and drawing code, so there is one
+    path to test.

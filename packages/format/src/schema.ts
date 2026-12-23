@@ -26,6 +26,11 @@ export const Variable = z.strictObject({
 
 export const Button = z.enum(['a', 'b', 'select', 'start', 'up', 'down', 'left', 'right']);
 
+export const Direction = z.enum(['left', 'right', 'up', 'down']);
+
+/** Pixels per frame of a grid step. Each divides a 16-pixel block evenly. */
+export const GridSpeed = z.union([z.literal(1), z.literal(2), z.literal(4)]);
+
 /** Expressions and code are BitScript source text; see docs/specs/script-language.md. */
 const Expression = z.string().min(1);
 
@@ -34,6 +39,7 @@ export type Action =
   | { do: 'if'; condition: string; then: Action[]; else?: Action[] | undefined }
   | { do: 'script'; code: string }
   | { do: 'set_motion'; hspeed: string; vspeed: string }
+  | { do: 'grid_move'; direction: Direction; speed: GridSpeed }
   | { do: 'create_instance'; object: string; x: string; y: string }
   | { do: 'destroy_instance'; target: 'self' | 'other' }
   | { do: 'set_alarm'; alarm: number; frames: string }
@@ -55,6 +61,7 @@ export const Action: z.ZodType<Action> = z.lazy(() =>
     }),
     z.strictObject({ do: z.literal('script'), code: z.string() }),
     z.strictObject({ do: z.literal('set_motion'), hspeed: Expression, vspeed: Expression }),
+    z.strictObject({ do: z.literal('grid_move'), direction: Direction, speed: GridSpeed }),
     z.strictObject({ do: z.literal('create_instance'), object: Identifier, x: Expression, y: Expression }),
     z.strictObject({ do: z.literal('destroy_instance'), target: z.enum(['self', 'other']) }),
     z.strictObject({ do: z.literal('set_alarm'), alarm: z.int().min(0).max(1), frames: Expression }),
@@ -109,6 +116,8 @@ export const Camera = z.enum(['fixed', 'horizontal', 'vertical', 'grid']);
 export const Room = z.strictObject({
   tileset: Identifier,
   camera: Camera.default('fixed'),
+  /** The object a moving camera keeps in view. */
+  follow: Identifier.nullable().default(null),
   /** Size in 16x16 blocks. */
   width: z.int().positive(),
   height: z.int().positive(),
@@ -143,6 +152,9 @@ export const ProjectFile = z.strictObject({
 export type Variable = z.infer<typeof Variable>;
 export type VariableType = z.infer<typeof VariableType>;
 export type Button = z.infer<typeof Button>;
+export type Direction = z.infer<typeof Direction>;
+export type GridSpeed = z.infer<typeof GridSpeed>;
+export type Camera = z.infer<typeof Camera>;
 export type GameEvent = z.infer<typeof GameEvent>;
 export type GameObject = z.infer<typeof GameObject>;
 /** An object as written in a file, where fields with defaults may be left out. */

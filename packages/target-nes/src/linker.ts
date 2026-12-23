@@ -17,17 +17,22 @@ ${banks
   .join('\n')}
   OAMRAM: start = $0200, size = $0100, type = rw;
   RAM: start = $0300, size = $0500, type = rw;
+  WRAM: start = $6000, size = $2000, type = rw;
 }
 SEGMENTS {
   ZEROPAGE: load = ZP, type = zp;
   HEADER: load = HDR, type = ro;
   TILES: load = PRG0, type = ro;
-  ROOMS: load = PRG0, type = ro;
+${banks
+  .slice(0, NES.roomBanks)
+  .map((i) => `  ROOMS${i}: load = PRG${i}, type = ro, optional = yes;`)
+  .join('\n')}
   CODE: load = PRG${last}, type = ro;
   RODATA: load = PRG${last}, type = ro;
 ${banks.map((i) => `  STUB${i}: load = VEC${i}, type = ro;`).join('\n')}
   OAM: load = OAMRAM, type = bss;
   BSS: load = RAM, type = bss;
+  WRAM: load = WRAM, type = bss;
   GLOBALS: load = RAM, type = bss, optional = yes;
 }
 `;

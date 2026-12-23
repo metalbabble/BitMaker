@@ -37,6 +37,8 @@ export function lowerAction(action: Action, nested: (actions: Action[], branch: 
       return parseScript(action.code);
     case 'set_motion':
       return [assign('hspeed', '=', action.hspeed), assign('vspeed', '=', action.vspeed)];
+    case 'grid_move':
+      return [call('grid_move', name(`dir_${action.direction}`), number(action.speed))];
     case 'create_instance':
       return [call('instance_create', parseExpression(action.x), parseExpression(action.y), name(action.object))];
     case 'destroy_instance':

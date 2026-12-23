@@ -10,6 +10,8 @@ run directly by Node with no build step, plus a 6502 runtime assembled with ca65
 - `pnpm test:app`: builds the desktop app and drives it with its window hidden. Takes about 10 seconds;
   run it after changing `apps/desktop` or anything it uses. `BITMAKER_SHOTS=<folder>` keeps
   screenshots: look at them after changing the interface.
+- `pnpm test:mesen`: plays the samples in Mesen, if installed. Run it after changing boot, NMI, mapper
+  or scrolling code.
 - `pnpm app`: open the editor. `pnpm package`: build an installer for this platform.
 - `pnpm bitmaker check|build|play|shot samples/coin-quest`: use the compiler.
   `shot -o <file.png>` saves a screenshot; look at it after any change to drawing.

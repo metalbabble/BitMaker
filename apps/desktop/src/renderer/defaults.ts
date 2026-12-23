@@ -14,6 +14,7 @@ export const blankPixels = (width: number, height: number): string[] =>
 const emptyRoom = (tileset: string): Room => ({
   tileset,
   camera: 'fixed',
+  follow: null,
   width: 16,
   height: 15,
   tiles: Array.from({ length: 15 }, () => new Array<number>(16).fill(0)),

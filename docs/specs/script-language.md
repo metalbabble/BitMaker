@@ -43,6 +43,8 @@ step events of common objects.
 - `hspeed`, `vspeed`: `fixed`, pixels per frame
 - `image_index`: `byte`
 - The object's own variables; `global.name`; `other.name` in collision events
+- `camera_x`, `camera_y`: top-left of the screen in the room, `int`, read-only
+- `dir_left dir_right dir_up dir_down`
 - `btn_a btn_b btn_select btn_start btn_up btn_down btn_left btn_right`
 
 ## Functions
@@ -52,6 +54,7 @@ step events of common objects.
 | `instance_create(x, y, object);` | |
 | `instance_destroy();` / `instance_destroy(other);` | |
 | `alarm_set(0 or 1, frames);` | 0 cancels the alarm |
+| `grid_move(direction, 1 or 2 or 4);` | Steps one 16-pixel block at that many pixels per frame |
 | `room_goto(room);` | |
 | `floor(value)` | Rounds down to an `int` |
 | `button_held(b)`, `button_pressed(b)`, `button_released(b)` | Conditions |

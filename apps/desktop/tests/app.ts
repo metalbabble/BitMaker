@@ -248,6 +248,37 @@ async function openTheSample() {
     }
     // Looking around must not count as editing.
     assert.equal(await page.title(), 'Coin Quest – BitMaker');
+
+    // Turn the fixed room into a large map, and paint far from the first screen
+    await page.locator('.tree-item', { hasText: 'room_garden' }).click();
+    await page.getByLabel('Camera', { exact: true }).selectOption('grid');
+    assert.equal(await page.getByLabel('Camera follows').inputValue(), 'obj_hero');
+    for (const [label, size] of [['Width in blocks', '128'], ['Height in blocks', '120']] as const) {
+      await page.getByLabel(label).fill(size);
+      await page.getByLabel(label).press('Enter');
+    }
+    await page.getByLabel('Zoom').selectOption('1');
+    const view = page.locator('.room-view');
+    await view.evaluate((v) => v.scrollTo(v.scrollWidth, v.scrollHeight));
+    await button(page, 'Box').click();
+    const box = (await view.boundingBox())!;
+    const started = Date.now();
+    await page.mouse.move(box.x + 60, box.y + 60);
+    await page.mouse.down();
+    await page.mouse.move(box.x + 180, box.y + 140, { steps: 12 });
+    await page.mouse.up();
+    const took = Date.now() - started;
+    assert.ok(took < 1500, `painting on the largest map took ${took} ms for 12 moves`);
+    if (shots) console.log(`12 paint moves on a 128x120 map: ${took} ms`);
+    await shot(page, 'room-large');
+    await page.getByLabel('Zoom').selectOption('0.5');
+    await shot(page, 'room-large-zoomed-out');
+    await page.locator('.problem', { hasText: 'Error' }).waitFor({ state: 'detached' });
+    await button(page, 'Play').click();
+    await page.getByTestId('play-screen').waitFor();
+    await page.waitForTimeout(300);
+    assert.ok((await picture(page)).colors >= 4);
+    await shot(page, 'play-large');
     assert.deepEqual(problems, [], 'the app logged problems');
   } catch (e) {
     await shot(page, 'failure-sample');

@@ -1,0 +1,98 @@
+{
+  "sprite": "spr_hero",
+  "tileCollision": true,
+  "variables": [],
+  "events": [
+    {
+      "on": "create",
+      "actions": [
+        {
+          "do": "if",
+          "condition": "global.map_x != 0",
+          "then": [
+            {
+              "do": "set_variable",
+              "variable": "x",
+              "value": "global.map_x"
+            },
+            {
+              "do": "set_variable",
+              "variable": "y",
+              "value": "global.map_y"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "on": "button_held",
+      "button": "left",
+      "actions": [
+        {
+          "do": "grid_move",
+          "direction": "left",
+          "speed": 1
+        }
+      ]
+    },
+    {
+      "on": "button_held",
+      "button": "right",
+      "actions": [
+        {
+          "do": "grid_move",
+          "direction": "right",
+          "speed": 1
+        }
+      ]
+    },
+    {
+      "on": "button_held",
+      "button": "up",
+      "actions": [
+        {
+          "do": "grid_move",
+          "direction": "up",
+          "speed": 1
+        }
+      ]
+    },
+    {
+      "on": "button_held",
+      "button": "down",
+      "actions": [
+        {
+          "do": "grid_move",
+          "direction": "down",
+          "speed": 1
+        }
+      ]
+    },
+    {
+      "on": "collision",
+      "with": "obj_cave",
+      "actions": [
+        {
+          "do": "if",
+          "condition": "x == other.x && y == other.y",
+          "then": [
+            {
+              "do": "set_variable",
+              "variable": "global.map_x",
+              "value": "x"
+            },
+            {
+              "do": "set_variable",
+              "variable": "global.map_y",
+              "value": "y + 16"
+            },
+            {
+              "do": "goto_room",
+              "room": "room_cave"
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

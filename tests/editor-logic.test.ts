@@ -1,3 +1,4 @@
+import { resizeRoom, setCamera, setTiles } from '../apps/desktop/src/renderer/rooms.ts';
 import { beforeEach, expect, test } from 'vitest';
 import type { Action } from '@bitmaker/format';
 import { checkForNes } from '@bitmaker/target-nes';
@@ -98,4 +99,27 @@ test('tabs follow renames, deletes and undo', () => {
   store.removeResource('tilesets', 'ts_start');
   expect(store.get()!.tabs).toEqual([]);
   expect(new Store().get()).toBeNull();
+});
+
+test('changing camera gives a legal size and something to follow, and cutting a room drops what falls outside', () => {
+  let p = addResource(newProject('Test'), 'objects', 'obj_rock');
+  p = addResource(p, 'objects', 'obj_hero');
+  p.objects['obj_hero']!.events = [{ on: 'button_held', button: 'left', actions: [] }];
+  const room = {
+    ...p.rooms['room_start']!,
+    instances: [
+      { object: 'obj_rock', x: 0, y: 0 },
+      { object: 'obj_hero', x: 32, y: 32 },
+    ],
+  };
+  for (const camera of ['horizontal', 'vertical', 'grid'] as const) {
+    const next = setCamera(p, room, camera);
+    expect(next.follow).toBe('obj_hero');
+    expect(checkForNes({ ...p, rooms: { room_start: next } }).diagnostics, camera).toEqual([]);
+    expect(setCamera(p, next, 'fixed')).toEqual(room);
+  }
+  const wide = resizeRoom({ ...room, tiles: setTiles(room.tiles, [[3, 2]], 1) }, 40, 20);
+  expect(wide.tiles).toHaveLength(20);
+  expect(wide.tiles[2]!.slice(2, 5)).toEqual([0, 1, 0]);
+  expect(resizeRoom(wide, 40, 2).instances).toEqual([room.instances[0]]);
 });

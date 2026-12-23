@@ -1,0 +1,38 @@
+{
+  "format": 1,
+  "name": "Lantern Isle",
+  "target": "nes",
+  "startRoom": "room_island",
+  "globals": [
+    {
+      "name": "map_x",
+      "type": "int",
+      "initial": 0
+    },
+    {
+      "name": "map_y",
+      "type": "int",
+      "initial": 0
+    },
+    {
+      "name": "lantern",
+      "type": "byte",
+      "initial": 0
+    }
+  ],
+  "palettes": {
+    "backdrop": 15,
+    "background": [
+      [10, 26, 42],
+      [1, 17, 33],
+      [7, 23, 39],
+      [23, 39, 56]
+    ],
+    "sprites": [
+      [15, 22, 54],
+      [7, 40, 56],
+      [15, 0, 16],
+      [15, 39, 48]
+    ]
+  }
+}

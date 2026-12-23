@@ -102,6 +102,7 @@ function renameInAction(action: Action, role: Role, from: string, to: string): A
     case 'goto_room':
       return { ...action, room: resource(action.room, 'rooms') };
     case 'destroy_instance':
+    case 'grid_move':
       return action;
   }
 }
@@ -159,6 +160,7 @@ export function renameInProject(project: Project, rename: Rename): Project {
         objects: renameKey(objects, from, to),
         rooms: mapValues(project.rooms, (r) => ({
           ...r,
+          follow: r.follow === from ? to : r.follow,
           instances: r.instances.map((i) => (i.object === from ? { ...i, object: to } : i)),
         })),
       };

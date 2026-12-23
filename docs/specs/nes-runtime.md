@@ -9,13 +9,13 @@ MMC1 (mapper 1), 128 KB PRG ROM, 8 KB CHR RAM, 8 KB PRG RAM. See decision 4 in
 
 | Bank | Address | Holds |
 |---|---|---|
-| 0 | $8000 | Tile graphics and room data |
-| 1-6 | $8000 | Unused. **Planned:** object code, more rooms, music |
+| 0 | $8000 | Tile graphics, used only at boot, and rooms |
+| 1-6 | $8000 | Rooms. **Planned:** object code, music |
 | 7 | $C000, always mapped | Runtime, event code, tables |
 
 MMC1 may start with any bank at $C000, so every bank ends with a 16-byte stub that resets the
-mapper. Bank 0 is always mapped at $8000 today; anything that switches banks must restore it, and
-the NMI must not depend on it.
+mapper. The current room's bank stays at $8000 while the room runs, because wall checks
+and scrolling read the map. Anything that switches banks must restore it, and NMI must not depend on it.
 
 ## RAM
 
@@ -25,7 +25,7 @@ the NMI must not depend on it.
 | $0100-$01FF | Stack |
 | $0200-$02FF | Sprite (OAM) buffer |
 | $0300-$07FF | Instance slots, then globals (up to 256 bytes) |
-| $6000-$7FFF | PRG RAM. **Planned:** saves and large buffers |
+| $6000-$7FFF | PRG RAM (segment `WRAM`): video queue, map row addresses, placed instances; about 2.2 KB. Not cleared at boot. **Planned:** saves |
 
 ## Instances
 
@@ -42,9 +42,15 @@ bytes for the object's own variables.
 
 ## Frame
 
-The main loop runs game logic, fills the OAM buffer, sets `frame_ready` and waits. NMI copies OAM and
-sets the scroll only when `frame_ready` is set, so a slow frame repeats the last picture rather than
+The main loop runs game logic, fills the OAM buffer, sets `frame_ready` and waits. NMI copies OAM, writes
+the video queue and sets the scroll only when `frame_ready` is set, so a slow frame repeats the last picture rather than
 showing a half-finished one. Rooms load with the display off.
+
+## Video queue
+
+`vram_buf` holds entries of PPU_CTRL value, address high, address low, count and data, ending with 0.
+`run_camera` rebuilds it each frame. The longest, a background column, ends about 17 of the 20 lines of
+vertical blank after OAM DMA, so nothing else of size fits in the same frame.
 
 ## Hardware limits
 
@@ -55,7 +61,7 @@ showing a half-finished one. Rooms load with the display off.
 | Sprites on screen | 64 (8x8 each) | Extra ones are not drawn that frame |
 | Sprites per scanline | 8 | Warning for a room's starting layout; draw order rotates, so they flicker |
 | Background palettes | One per 16x16 block | Built into the format |
-| Instances | 24 | Error in a room; ignored at run time |
+| Instances | 24 active, 200 placed in a scrolling room | Error in a fixed room, warning in a scrolling one; ignored at run time |
 
 ## Speed
 

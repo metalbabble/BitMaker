@@ -54,9 +54,9 @@ because that is the smallest area the NES can give its own background palette.
 
 ## Rooms
 
-`tileset`, `camera`, `width` and `height` in blocks, `tiles` (rows of block numbers) and
-`instances` (`object`, `x`, `y` in pixels). Only the `fixed` camera, 16x15 blocks, builds today; see
-[scrolling.md](scrolling.md).
+`tileset`, `camera` (`fixed`, `horizontal`, `vertical` or `grid`), `follow` (the object a moving camera
+keeps in view, or null), `width` and `height` in blocks, `tiles` (rows of block numbers) and
+`instances` (`object`, `x`, `y` in pixels). Sizes for each camera are in [scrolling.md](scrolling.md).
 
 ## Changing the format
 

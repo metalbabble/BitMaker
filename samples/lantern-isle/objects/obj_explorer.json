@@ -1,0 +1,81 @@
+{
+  "sprite": "spr_hero",
+  "tileCollision": true,
+  "variables": [],
+  "events": [
+    {
+      "on": "button_held",
+      "button": "left",
+      "actions": [
+        {
+          "do": "grid_move",
+          "direction": "left",
+          "speed": 1
+        }
+      ]
+    },
+    {
+      "on": "button_held",
+      "button": "right",
+      "actions": [
+        {
+          "do": "grid_move",
+          "direction": "right",
+          "speed": 1
+        }
+      ]
+    },
+    {
+      "on": "button_held",
+      "button": "up",
+      "actions": [
+        {
+          "do": "grid_move",
+          "direction": "up",
+          "speed": 1
+        }
+      ]
+    },
+    {
+      "on": "button_held",
+      "button": "down",
+      "actions": [
+        {
+          "do": "grid_move",
+          "direction": "down",
+          "speed": 1
+        }
+      ]
+    },
+    {
+      "on": "step",
+      "actions": [
+        {
+          "do": "if",
+          "condition": "y > 208",
+          "then": [
+            {
+              "do": "goto_room",
+              "room": "room_island"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "on": "collision",
+      "with": "obj_lantern",
+      "actions": [
+        {
+          "do": "set_variable",
+          "variable": "global.lantern",
+          "value": "1"
+        },
+        {
+          "do": "destroy_instance",
+          "target": "other"
+        }
+      ]
+    }
+  ]
+}

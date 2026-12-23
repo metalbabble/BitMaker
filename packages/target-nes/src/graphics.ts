@@ -113,15 +113,3 @@ export function packGraphics(project: Project): Graphics {
 export function encodePalettes(p: Palettes): number[] {
   return [...p.background, ...p.sprites].flatMap((colors) => [p.backdrop, ...colors]);
 }
-
-/** Packs block palettes (one screen, row by row) into the 64-byte attribute table. */
-export function encodeAttributes(palettes: readonly number[]): number[] {
-  const at = (x: number, y: number) => palettes[y * NES.screenBlocks.width + x] ?? 0;
-  const out: number[] = [];
-  for (let y = 0; y < 16; y += 2) {
-    for (let x = 0; x < 16; x += 2) {
-      out.push(at(x, y) | (at(x + 1, y) << 2) | (at(x, y + 1) << 4) | (at(x + 1, y + 1) << 6));
-    }
-  }
-  return out;
-}

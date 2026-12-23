@@ -1,8 +1,14 @@
 import { createContext, useContext, useId, useState, type DragEvent } from 'react';
-import type { Action, Diagnostic, GameEvent, Project } from '@bitmaker/format';
+import { Direction, type Action, type Diagnostic, type GameEvent, type Project } from '@bitmaker/format';
 import { infoFor, type ActionInfo, type FieldKind } from '../actions.ts';
 import { insertAction, moveAction, removeAction, replaceAction, type Path } from '../actionTree.ts';
 import { Check, namesToOptions, Select } from '../ui/Fields.tsx';
+
+const GRID_SPEEDS = [
+  { value: 1, label: 'normal' },
+  { value: 2, label: 'fast' },
+  { value: 4, label: 'very fast' },
+];
 
 export const DRAG_TYPE = 'application/x-bitmaker-action';
 type Dragged = { add: Action['do'] } | { from: Path };
@@ -196,6 +202,10 @@ function ActionField({ field, action, onChange }: { field: ActionInfo['fields'][
       return <Select label={field.label} value={String(value)} options={namesToOptions(Object.keys(project.rooms))} onChange={onChange} />;
     case 'alarm':
       return <Select label={field.label} value={Number(value)} options={[0, 1].map((n) => ({ value: n, label: String(n) }))} onChange={onChange} />;
+    case 'direction':
+      return <Select label={field.label} value={String(value)} options={namesToOptions(Direction.options)} onChange={onChange} />;
+    case 'speed':
+      return <Select label={field.label} value={Number(value)} options={GRID_SPEEDS} onChange={onChange} />;
     case 'target':
       return (
         <Select
@@ -221,6 +231,7 @@ function ExpressionInput({ label, kind, value, onChange, context }: { label: str
     ...project.globals.map((v) => `global.${v.name}`),
     ...(event.on === 'collision' ? (project.objects[event.with]?.variables.map((v) => `other.${v.name}`) ?? []) : []),
     ...['x', 'y', 'hspeed', 'vspeed', 'image_index'],
+    ...(kind === 'variable' ? [] : ['camera_x', 'camera_y']),
   ];
   return (
     <label className={`inline ${kind === 'condition' ? 'grow' : ''}`}>

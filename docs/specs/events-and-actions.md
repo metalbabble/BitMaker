@@ -21,7 +21,8 @@
 5. Motion: x by `hspeed`, then y by `vspeed`, with solid block checks
 6. Collisions
 7. Animation
-8. Draw
+8. Camera, then instances load or unload near the screen (scrolling rooms)
+9. Draw
 
 Instances run in slot order. A new instance takes the lowest free slot, so it may or may not get a
 step in the frame it was created.
@@ -32,8 +33,10 @@ step in the frame it was created.
 - Only the object that lists a collision event runs it. The other object is `other`.
 - Changing room removes every instance; globals stay. `goto_room` takes effect next frame.
 - When all 24 slots are in use, creating an instance does nothing.
-- With `tileCollision`, a move into a solid block is cancelled and that axis's speed becomes 0. At
-  speeds above 1 this can leave a gap smaller than the speed. **Planned:** snap to the block edge.
+- With `tileCollision`, an object that moves into a solid block is placed against its edge, and that
+  axis's speed becomes 0. Only blocks it newly enters are checked, so an object that starts inside a
+  wall can leave it, and speeds above 16 can jump over a block.
+- In scrolling rooms, instances far from the screen are removed; see [scrolling.md](scrolling.md).
 
 ## Actions
 
@@ -43,6 +46,7 @@ step in the frame it was created.
 | `if` | `if (condition) { ... } else { ... }` |
 | `script` | The code itself |
 | `set_motion` | `hspeed = ...; vspeed = ...;` |
+| `grid_move` | `grid_move(dir_left, 1);` |
 | `create_instance` | `instance_create(x, y, object);` |
 | `destroy_instance` | `instance_destroy();` or `instance_destroy(other);` |
 | `set_alarm` | `alarm_set(alarm, frames);` |

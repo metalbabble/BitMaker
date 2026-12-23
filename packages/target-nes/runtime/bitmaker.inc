@@ -1,11 +1,17 @@
 ; Shared declarations for the runtime and for generated code.
-; See docs/specs/nes-runtime.md. MAX_INSTANCES and USER_BYTES must match src/limits.ts.
+; See docs/specs/nes-runtime.md. MAX_INSTANCES, USER_BYTES and MAX_PLACED must match src/limits.ts.
 
 .macpack longbranch
 
 MAX_INSTANCES = 24
 USER_BYTES    = 16              ; user variable bytes per instance
+MAX_PLACED    = 200             ; instances placed in one room
 NO_ROOM       = $ff
+
+CAMERA_FIXED      = 0           ; must match CAMERA_KINDS in src/codegen.ts
+CAMERA_HORIZONTAL = 1
+CAMERA_VERTICAL   = 2
+CAMERA_GRID       = 3
 
 PPU_CTRL   = $2000
 PPU_MASK   = $2001
@@ -17,24 +23,46 @@ PPU_DATA   = $2007
 OAM_DMA    = $4014
 JOY1       = $4016
 
+; Writes A to an MMC1 register, one bit at a time. Only the main loop may use the mapper.
+.macro MMC1_WRITE register
+    .repeat 4
+    sta register
+    lsr a
+    .endrepeat
+    sta register
+.endmacro
+
 ; --- zero page ---
 .globalzp acc, tmp              ; 16-bit expression registers
 .globalzp self, other           ; current instance slots; X always holds self in event code
 .globalzp pad, pad_pressed, pad_released
 .globalzp px, py, arg_type      ; arguments of solid_at and instance_create
 .globalzp room_next, frame_count, jptr
+.globalzp ppu_mask, ppu_ctrl, scroll_x, scroll_y, vram_end
+.globalzp cam_x, cam_y, cam_max_x, cam_max_y, cam_to_x, cam_to_y
+.globalzp cam_kind, cam_offset_x, cam_slot, follow_type
+.globalzp room_w_last, room_h_last, arg_source
 
 ; --- instance slots, indexed by X (self) or Y (other) ---
 .global i_type
 .global i_x_sub, i_x_lo, i_x_hi, i_y_sub, i_y_lo, i_y_hi
 .global i_hspeed_lo, i_hspeed_hi, i_vspeed_lo, i_vspeed_hi
 .global i_image, i_image_timer, i_alarm0, i_alarm1
+; i_grid: frames left of a grid step. i_source: placed instance number + 1, or 0.
+.global i_grid, i_source
 .global i_user                  ; USER_BYTES arrays of MAX_INSTANCES bytes
+
+; --- cartridge RAM ---
+.global vram_buf
+.global row_lo, row_hi          ; address of each row of the room map
 
 ; --- runtime routines callable from generated code ---
 .global mul16                   ; acc = acc * tmp (low 16 bits)
 .global solid_at                ; carry set if the block at px,py is solid
 .global instance_create         ; arg_type at px,py; runs its create event
+.global instance_destroy        ; frees instance X
+.global instance_destroy_other
+.global grid_move               ; Y = direction (left, right, up, down) * 3 + speed (1, 2, 4)
 .global nothing                 ; an empty event
 
 ; --- supplied by generated code ---
@@ -42,9 +70,10 @@ JOY1       = $4016
 .global chr_data
 .global palette_data
 .global start_room
-.global room_lo, room_hi
-.global block_tl, block_tr, block_bl, block_br, block_solid
+.global room_lo, room_hi, room_bank
+.global block_tl, block_tr, block_bl, block_br, block_solid, block_palette
 .global obj_sprite, obj_flags, obj_w, obj_h
+.global obj_right, obj_bottom   ; width and height less one
 .global spr_base, spr_frames, spr_frame_tiles, spr_duration, spr_cols, spr_rows, spr_palette
 .global evt_create_lo, evt_create_hi, evt_step_lo, evt_step_hi
 .global evt_alarm0_lo, evt_alarm0_hi, evt_alarm1_lo, evt_alarm1_hi

@@ -5,8 +5,8 @@ A desktop game maker, in the spirit of GameMaker 6 and 7, whose games are real N
 You make sprites, tiles, objects and rooms, describe behaviour with events and actions (or a small
 script language), and BitMaker compiles the lot into a `.nes` file for an emulator or a real console.
 
-**Status: early.** You can make and play single-screen games in the editor. Scrolling, sound and text
-are next; see the [roadmap](docs/roadmap.md).
+**Status: early.** You can make and play scrolling games in the editor, from platformers to RPG
+overworlds. Sound and text are next; see the [roadmap](docs/roadmap.md).
 
 ## Try it
 
@@ -20,7 +20,7 @@ pnpm install
 pnpm app
 ```
 
-Then open `samples/coin-quest`, or start a new project. The first launch downloads Electron.
+Then open one of the `samples` (`coin-quest`, `sky-hop` or `lantern-isle`), or start a new project. The first launch downloads Electron.
 
 There is also a command line: `pnpm bitmaker play samples/coin-quest` opens the ROM in Mesen (set
 `BITMAKER_EMULATOR` to use another emulator). Other commands are `check`, `build` and `shot`

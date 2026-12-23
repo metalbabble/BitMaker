@@ -1,6 +1,6 @@
 ; Instance slots, event dispatch, motion, collisions and arithmetic.
 .include "bitmaker.inc"
-.globalzp map_ptr
+.globalzp ptr_a
 
 .segment "BSS"
 i_type:         .res MAX_INSTANCES      ; 0 = free, else object number + 1
@@ -18,6 +18,8 @@ i_image:        .res MAX_INSTANCES
 i_image_timer:  .res MAX_INSTANCES
 i_alarm0:       .res MAX_INSTANCES
 i_alarm1:       .res MAX_INSTANCES
+i_grid:         .res MAX_INSTANCES
+i_source:       .res MAX_INSTANCES
 i_user:         .res MAX_INSTANCES * USER_BYTES
 
 .segment "ZEROPAGE"
@@ -26,7 +28,7 @@ py:             .res 2
 arg_type:       .res 1
 t0:             .res 1
 t1:             .res 1
-t2:             .res 1
+old_edge:       .res 1
 pair:           .res 1
 pair_a:         .res 1
 pair_b:         .res 1
@@ -51,7 +53,7 @@ nothing:
     ldx self
 .endmacro
 
-; Does nothing when every slot is in use.
+; Does nothing when every slot is in use. Otherwise uses up arg_source.
 .proc instance_create
     ldx #0
 find:
@@ -84,6 +86,11 @@ found:
     sta i_image_timer,x
     sta i_alarm0,x
     sta i_alarm1,x
+    sta i_grid,x
+    lda arg_source
+    sta i_source,x
+    lda #0
+    sta arg_source              ; anything the create event creates was not placed
     lda self
     pha
     lda other
@@ -135,19 +142,17 @@ next:
     rts
 .endproc
 
-; Moves one axis by its speed. If the object stops at solid blocks and would now touch one,
-; the move is undone and the speed cleared.
-.macro MOVE_AXIS sub, lo, hi, speed_lo, speed_hi
-    .local done
+; Moves one axis by its speed. When the leading edge of an object that stops at solid blocks enters
+; a new block, both of its corners are checked; on a hit the object is placed against the block and
+; that axis stops. The compiler limits such objects to 16x16 pixels, so corners are enough.
+; `at` and `across` are px and py, or the other way round for the vertical axis.
+.macro MOVE_AXIS sub, lo, hi, speed_lo, speed_hi, far, at, across, across_lo, across_hi, across_far
+    .local backward, crossed, hit, hit_backward, stop, done
     lda speed_lo,x
     ora speed_hi,x
-    beq done
-    lda sub,x
-    pha
+    jeq done
     lda lo,x
-    pha
-    lda hi,x
-    pha
+    sta old_edge
     ldy #0
     lda speed_hi,x
     bpl :+
@@ -166,22 +171,77 @@ next:
     ldy i_type,x
     lda obj_flags,y
     lsr a                       ; OBJ_TILE_COLLISION
-    bcc :+
-    jsr touches_solid
-:   pla
-    tay
-    pla
-    sta t1
-    pla
+    jcc done
+    lda speed_hi,x
+    bmi backward
+    lda lo,x
+    clc
+    adc far,y
+    sta at
+    lda hi,x
+    adc #0
+    sta at+1
+    lda old_edge
+    clc
+    adc far,y
+    jmp crossed
+backward:
+    lda lo,x
+    sta at
+    lda hi,x
+    sta at+1
+    lda old_edge
+crossed:
+    eor at
+    and #$f0
+    jeq done                    ; still in the same block
+    lda across_lo,x
+    sta across
+    lda across_hi,x
+    sta across+1
+    jsr solid_at
+    bcs hit
+    ldy i_type,x
+    lda across_lo,x
+    adc across_far,y            ; carry is clear here
+    sta across
+    lda across_hi,x
+    adc #0
+    sta across+1
+    lda across
+    eor across_lo,x
+    and #$f0
+    beq done                    ; both corners are in the block just checked
+    jsr solid_at
     bcc done
-    sta sub,x
-    lda t1
+hit:
+    lda speed_hi,x
+    bmi hit_backward
+    ldy i_type,x
+    lda at
+    and #$f0
+    clc                         ; subtracts one more: the pixel before the block
+    sbc far,y
     sta lo,x
-    tya
+    lda at+1
+    sbc #0
     sta hi,x
+    jmp stop
+hit_backward:
+    lda at
+    ora #$0f
+    clc
+    adc #1
+    sta lo,x
+    lda at+1
+    adc #0
+    sta hi,x
+stop:
     lda #0
+    sta sub,x
     sta speed_lo,x
     sta speed_hi,x
+    sta i_grid,x
 done:
 .endmacro
 
@@ -191,8 +251,17 @@ done:
 loop:
     lda i_type,x
     jeq next
-    MOVE_AXIS i_x_sub, i_x_lo, i_x_hi, i_hspeed_lo, i_hspeed_hi
-    MOVE_AXIS i_y_sub, i_y_lo, i_y_hi, i_vspeed_lo, i_vspeed_hi
+    MOVE_AXIS i_x_sub, i_x_lo, i_x_hi, i_hspeed_lo, i_hspeed_hi, obj_right, px, py, i_y_lo, i_y_hi, obj_bottom
+    MOVE_AXIS i_y_sub, i_y_lo, i_y_hi, i_vspeed_lo, i_vspeed_hi, obj_bottom, py, px, i_x_lo, i_x_hi, obj_right
+    lda i_grid,x
+    beq next
+    dec i_grid,x
+    bne next
+    lda #0
+    sta i_hspeed_lo,x
+    sta i_hspeed_hi,x
+    sta i_vspeed_lo,x
+    sta i_vspeed_hi,x
 next:
     inx
     cpx #MAX_INSTANCES
@@ -202,68 +271,39 @@ done:
     rts
 .endproc
 
-; Carry set if any corner of instance X is in a solid block. The compiler limits objects that
-; use this to 16x16 pixels, so checking corners is enough. Keeps X.
-.proc touches_solid
-    lda i_x_lo,x
-    sta px
-    lda i_x_hi,x
-    sta px+1
-    lda i_y_lo,x
-    sta py
-    lda i_y_hi,x
-    sta py+1
-    jsr solid_at
-    bcs done
-    jsr right_edge
-    jsr solid_at
-    bcs done
-    ldy i_type,x                ; bottom right
-    lda i_y_lo,x
-    adc obj_h,y                 ; carry is clear here
-    sta py
-    lda i_y_hi,x
-    adc #0
-    sta py+1
-    lda py
-    bne :+
-    dec py+1
-:   dec py
-    jsr solid_at
-    bcs done
-    lda i_x_lo,x
-    sta px
-    lda i_x_hi,x
-    sta px+1
-    jmp solid_at
-done:
-    rts
-
-right_edge:
-    ldy i_type,x
-    lda i_x_lo,x
-    clc
-    adc obj_w,y
-    sta px
-    lda i_x_hi,x
-    adc #0
-    sta px+1
-    lda px
-    bne :+
-    dec px+1
-:   dec px
+; Starts a one-block step by setting the speed for as many frames as it takes. Keeps X.
+.proc grid_move
+    lda i_grid,x
+    bne busy
+    sta i_hspeed_lo,x
+    sta i_vspeed_lo,x
+    sta i_x_sub,x
+    sta i_y_sub,x
+    lda grid_hspeed,y
+    sta i_hspeed_hi,x
+    lda grid_vspeed,y
+    sta i_vspeed_hi,x
+    lda grid_frames,y
+    sta i_grid,x
+busy:
     rts
 .endproc
+
+.segment "RODATA"
+grid_hspeed:    .byte <-1, <-2, <-4,  1, 2, 4,  0, 0, 0,  0, 0, 0
+grid_vspeed:    .byte 0, 0, 0,  0, 0, 0,  <-1, <-2, <-4,  1, 2, 4
+grid_frames:    .byte 16, 8, 4,  16, 8, 4,  16, 8, 4,  16, 8, 4
+.segment "CODE"
 
 ; Points outside the room are not solid. Keeps X.
 .proc solid_at
     lda px+1
-    ora py+1
-    bne outside
-    lda py
-    cmp #240
+    cmp #16
     bcs outside
-    and #$f0
+    asl a
+    asl a
+    asl a
+    asl a
     sta t0
     lda px
     lsr a
@@ -271,8 +311,34 @@ right_edge:
     lsr a
     lsr a
     ora t0
-    tay
-    lda (map_ptr),y
+    cmp room_w_last
+    beq :+
+    bcs outside
+:   sta t1
+    lda py+1
+    cmp #16
+    bcs outside
+    asl a
+    asl a
+    asl a
+    asl a
+    sta t0
+    lda py
+    lsr a
+    lsr a
+    lsr a
+    lsr a
+    ora t0
+    cmp room_h_last
+    beq :+
+    bcs outside
+:   tay
+    lda row_lo,y
+    sta ptr_a
+    lda row_hi,y
+    sta ptr_a+1
+    ldy t1
+    lda (ptr_a),y
     tay
     lda block_solid,y
     lsr a

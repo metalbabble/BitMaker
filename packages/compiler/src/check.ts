@@ -1,5 +1,5 @@
 /** Name resolution and type checking: syntax tree in, typed IR out. */
-import type { Button, Project, Variable, VariableType } from '@bitmaker/format';
+import { GridSpeed, type Button, type Direction, type Project, type Variable, type VariableType } from '@bitmaker/format';
 import type { CallExpr, Expr, Pos, Stmt } from './ast.ts';
 import type { BuiltinField, IrCondition, IrExpr, IrStmt, Ref } from './ir.ts';
 import { ScriptError } from './parser.ts';
@@ -23,7 +23,18 @@ const BUTTONS: Record<string, Button> = {
   btn_right: 'right',
 };
 
-const RESERVED = new Set([...Object.keys(BUILTIN_FIELDS), ...Object.keys(BUTTONS), 'other', 'global', 'self', 'if', 'else']);
+const DIRECTIONS: Record<string, Direction> = { dir_left: 'left', dir_right: 'right', dir_up: 'up', dir_down: 'down' };
+
+const CAMERA: Record<string, 'x' | 'y'> = { camera_x: 'x', camera_y: 'y' };
+
+const RESERVED = new Set([
+  ...[BUILTIN_FIELDS, BUTTONS, DIRECTIONS, CAMERA].flatMap((names) => Object.keys(names)),
+  'other',
+  'global',
+  'self',
+  'if',
+  'else',
+]);
 
 export function isReservedName(name: string): boolean {
   return RESERVED.has(name);
@@ -78,6 +89,9 @@ export class Checker {
         return this.callStatement(s.call);
       case 'assign': {
         const target = this.resolve(s.target);
+        if (target.scope === 'camera') {
+          throw new ScriptError(`${s.target.name} can only be read; the camera follows the object chosen in the room`, s.pos, 'read-only');
+        }
         if (s.op === '=') return { kind: 'set', target, value: this.valueFor(s.value, target.type, s.pos) };
         const value: Expr = s.op === '+=' ? s.value : { kind: 'unary', op: '-', operand: s.value, pos: s.pos };
         if (target.scope !== 'global' && target.builtin && (target.name === 'x' || target.name === 'y')) {
@@ -92,6 +106,14 @@ export class Checker {
 
   private callStatement(c: CallExpr): IrStmt {
     switch (c.name) {
+      case 'grid_move': {
+        const [direction, speed] = this.args(c, 2);
+        const to = direction!.kind === 'name' && direction!.scope === 'self' ? DIRECTIONS[direction!.name] : undefined;
+        if (!to) throw new ScriptError('expected a direction such as dir_left', direction!.pos, 'script-argument');
+        const pixels = GridSpeed.safeParse(speed!.kind === 'number' ? speed!.value : null);
+        if (!pixels.success) throw new ScriptError('the speed of a grid step must be 1, 2 or 4', speed!.pos, 'script-argument');
+        return { kind: 'grid_move', direction: to, speed: pixels.data };
+      }
       case 'instance_create': {
         const [x, y, object] = this.args(c, 3);
         return {
@@ -153,6 +175,8 @@ export class Checker {
       if (!v) throw new ScriptError(`there is no global variable '${e.name}'`, e.pos, 'unknown-variable');
       return { scope: 'global', name: v.name, type: v.type };
     }
+    const camera = e.scope === 'self' && Object.hasOwn(CAMERA, e.name) ? CAMERA[e.name] : undefined;
+    if (camera) return { scope: 'camera', name: camera, type: 'int' };
     const object = e.scope === 'other' ? this.requireOther(e.pos) : this.scope.self;
     if (Object.hasOwn(BUILTIN_FIELDS, e.name)) {
       const field = e.name as BuiltinField;

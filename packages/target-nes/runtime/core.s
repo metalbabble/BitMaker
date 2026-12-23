@@ -1,4 +1,4 @@
-; Boot, frame loop, NMI, input and room loading.
+; Boot, frame loop, NMI and input.
 .include "bitmaker.inc"
 
 .segment "HEADER"
@@ -45,24 +45,13 @@ frame_count:    .res 1
 frame_ready:    .res 1          ; set by the main loop, cleared by NMI
 ppu_mask:       .res 1
 jptr:           .res 2
-map_ptr:        .res 2          ; the current room's block map
-load_ptr:       .res 2          ; room loading only; survives create events
-row_offset:     .res 1
 
-.globalzp map_ptr
+.globalzp ptr_a
 .global dispatch
 .global run_alarms, run_step, run_motion, run_collisions, run_animation, draw_sprites
+.global load_room, run_camera, stream_instances, flush_vram
 
 .segment "CODE"
-
-; Writes A to an MMC1 register, one bit at a time.
-.macro MMC1_WRITE register
-    .repeat 4
-    sta register
-    lsr a
-    .endrepeat
-    sta register
-.endmacro
 
 reset:
     cld
@@ -89,11 +78,11 @@ reset:
 :   bit PPU_STATUS
     bpl :-
 
-    lda #%01110                 ; vertical mirroring, last PRG bank fixed, 8 KB CHR
+    lda #%01110                 ; last PRG bank fixed, 8 KB CHR; load_room sets the mirroring
     MMC1_WRITE $8000
     lda #0
     MMC1_WRITE $a000
-    lda #0                      ; data bank at $8000, PRG RAM enabled
+    lda #0                      ; tile graphics at $8000, PRG RAM enabled
     MMC1_WRITE $e000
 
     jsr upload_tiles
@@ -117,6 +106,8 @@ first_frame:
     jsr run_motion
     jsr run_collisions
     jsr run_animation
+    jsr run_camera
+    jsr stream_instances
     jsr draw_sprites
     jmp main
 
@@ -130,6 +121,10 @@ wait_frame:
 
 nmi:
     pha
+    txa
+    pha
+    tya
+    pha
     lda frame_ready
     beq @done                   ; the game is still working: repeat the last frame
     lda #0
@@ -137,10 +132,12 @@ nmi:
     lda #>oam
     sta OAM_DMA
     bit PPU_STATUS
-    lda #0
+    jsr flush_vram
+    lda scroll_x
     sta PPU_SCROLL
+    lda scroll_y
     sta PPU_SCROLL
-    lda #%10001000
+    lda ppu_ctrl
     sta PPU_CTRL
     lda ppu_mask
     sta PPU_MASK
@@ -148,24 +145,28 @@ nmi:
     sta frame_ready
 @done:
     pla
+    tay
+    pla
+    tax
+    pla
 irq:
     rti
 
 upload_tiles:
     lda #<chr_data
-    sta load_ptr
+    sta ptr_a
     lda #>chr_data
-    sta load_ptr+1
+    sta ptr_a+1
     lda #0
     sta PPU_ADDR
     sta PPU_ADDR
     ldx #32
     ldy #0
-:   lda (load_ptr),y
+:   lda (ptr_a),y
     sta PPU_DATA
     iny
     bne :-
-    inc load_ptr+1
+    inc ptr_a+1
     dex
     bne :-
     rts
@@ -191,124 +192,6 @@ read_pad:
     eor #$ff
     and pad_previous
     sta pad_released
-    rts
-
-; A = room index. Room data: 240 block numbers, 64 attribute bytes, then instances
-; (type, x lo, x hi, y lo, y hi) ending with type 0.
-load_room:
-    tax
-    lda #0
-    sta PPU_CTRL
-    sta PPU_MASK
-    lda room_lo,x
-    sta map_ptr
-    lda room_hi,x
-    sta map_ptr+1
-    lda #NO_ROOM
-    sta room_next
-
-    bit PPU_STATUS
-    lda #$20
-    sta PPU_ADDR
-    lda #$00
-    sta PPU_ADDR
-    sta row_offset
-@row:
-    ldy row_offset
-@top:
-    lda (map_ptr),y
-    tax
-    lda block_tl,x
-    sta PPU_DATA
-    lda block_tr,x
-    sta PPU_DATA
-    iny
-    tya
-    and #$0f
-    bne @top
-    ldy row_offset
-@bottom:
-    lda (map_ptr),y
-    tax
-    lda block_bl,x
-    sta PPU_DATA
-    lda block_br,x
-    sta PPU_DATA
-    iny
-    tya
-    and #$0f
-    bne @bottom
-    lda row_offset
-    clc
-    adc #16
-    sta row_offset
-    cmp #240
-    bne @row
-
-    lda map_ptr
-    clc
-    adc #240
-    sta load_ptr
-    lda map_ptr+1
-    adc #0
-    sta load_ptr+1
-    ldy #0
-:   lda (load_ptr),y
-    sta PPU_DATA
-    iny
-    cpy #64
-    bne :-
-
-    lda #$3f
-    sta PPU_ADDR
-    lda #$00
-    sta PPU_ADDR
-    ldy #0
-:   lda palette_data,y
-    sta PPU_DATA
-    iny
-    cpy #32
-    bne :-
-
-    ldx #MAX_INSTANCES-1
-    lda #0
-:   sta i_type,x
-    dex
-    bpl :-
-
-    lda #64
-@spawn:
-    clc
-    adc load_ptr
-    sta load_ptr
-    bcc :+
-    inc load_ptr+1
-:   ldy #0
-    lda (load_ptr),y
-    beq @finish
-    sta arg_type
-    iny
-    lda (load_ptr),y
-    sta px
-    iny
-    lda (load_ptr),y
-    sta px+1
-    iny
-    lda (load_ptr),y
-    sta py
-    iny
-    lda (load_ptr),y
-    sta py+1
-    jsr instance_create
-    lda #5
-    bne @spawn
-
-@finish:
-    lda #%00011110
-    sta ppu_mask                ; NMI turns the picture on with the first finished frame
-    bit PPU_STATUS
-    lda #%10001000
-    sta PPU_CTRL
     rts
 
 .segment "OAM"

@@ -1,0 +1,22 @@
+{
+  "sprite": "spr_slime",
+  "tileCollision": true,
+  "variables": [
+    {
+      "name": "direction",
+      "type": "int",
+      "initial": -1
+    }
+  ],
+  "events": [
+    {
+      "on": "step",
+      "actions": [
+        {
+          "do": "script",
+          "code": "// Turn at walls and before ledges.\nif (hspeed == 0) { direction = -direction; }\nif (direction > 0 && !tile_solid(x + 16, y + 16)) { direction = -1; }\nif (direction < 0 && !tile_solid(x - 1, y + 16)) { direction = 1; }\nhspeed = direction * 0.5;"
+        }
+      ]
+    }
+  ]
+}

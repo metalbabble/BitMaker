@@ -12,6 +12,7 @@
     "app": "pnpm --filter @bitmaker/desktop start",
     "typecheck": "tsc --noEmit & a=$!; tsc --noEmit -p apps/desktop & b=$!; wait $a && wait $b",
     "test": "vitest run",
+    "test:mesen": "node --disable-warning=ExperimentalWarning tests/mesen.ts",
     "test:app": "pnpm --filter @bitmaker/desktop test:app",
     "verify": "pnpm typecheck && pnpm test",
     "package": "pnpm --filter @bitmaker/desktop package"

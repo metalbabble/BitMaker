@@ -20,6 +20,13 @@ export function checkForNes(project: Project) {
   if (code) {
     budgets.push(
       { id: 'globals', label: 'Global variables', used: code.globalBytes, limit: NES.globalBytes, unit: 'bytes' },
+      {
+        id: 'data',
+        label: 'Rooms and tiles',
+        used: code.dataBytes,
+        limit: NES.roomBanks * NES.bankBytes,
+        unit: 'bytes',
+      },
       { id: 'instance', label: 'Largest object', used: code.largestObject, limit: NES.userBytesPerInstance, unit: 'bytes' },
     );
   }

@@ -11,6 +11,8 @@
 | `performance` | The engine keeps 60 fps at a fixed load |
 | `repository` | Layering, limits shared with assembly, sample formatting |
 | `project-editing` | Saving, loading, and renames that update scripts |
+| `scrolling` | The background against the map on every frame; loading and unloading instances; grid steps |
+| `scrolling-samples` | Both scrolling samples, played to the end |
 | `editor-logic` | Undo, action lists, pixel tools, new resources |
 
 ## Writing a ROM test
@@ -36,12 +38,8 @@ other opens Coin Quest. Any console error fails the test.
 ## Second emulator
 
 jsnes runs in the tests, but Mesen is more accurate. Before finishing a milestone, or after changing
-boot, NMI, mapper or scrolling code, check the ROM in Mesen as well. It can run a Lua script without a
-window, and the script's `emu.stop(code)` becomes the exit code:
+boot, NMI, mapper or scrolling code, run `pnpm test:mesen`. It plays every sample in Mesen, without a
+window, and fails if video memory is written while the picture is drawn or a frame is dropped.
 
-```bash
-/Applications/Mesen.app/Contents/MacOS/Mesen --testrunner game.nes check.lua
-```
-
-Do not run Mesen with `--help`: it opens the app instead. **Planned:** run this check from `pnpm
-verify` when Mesen is installed.
+`tests/mesen.ts` runs `Mesen --testrunner game.nes check.lua`; the script's `emu.stop(code)` becomes the
+exit code. Do not run Mesen with `--help`: it opens the app instead.

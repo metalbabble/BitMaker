@@ -22,7 +22,8 @@ export class HeadlessNes {
   private readonly nes: NES;
   private readonly symbols: Record<string, number>;
 
-  constructor(rom: Uint8Array, symbols: Record<string, number> = {}) {
+  /** `hideEdges` blanks the outer 8 pixels, as most TVs do. */
+  constructor(rom: Uint8Array, symbols: Record<string, number> = {}, { hideEdges = false } = {}) {
     this.symbols = symbols;
     this.nes = new NES({
       emulateSound: false,
@@ -35,6 +36,7 @@ export class HeadlessNes {
       },
     });
     this.nes.loadROM(rom);
+    (this.nes as unknown as { ppu: { clipToTvSize: boolean } }).ppu.clipToTvSize = hideEdges;
   }
 
   /** Runs whole video frames with these buttons held, then releases them. */

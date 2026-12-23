@@ -1,5 +1,5 @@
 import { useEffect, useRef } from 'react';
-import type { Palettes, Project } from '@bitmaker/format';
+import type { Block, Palettes, Project } from '@bitmaker/format';
 import { NES_COLORS } from '@bitmaker/target-nes';
 
 /** Four 0xRRGGBB colours; null is transparent. */
@@ -54,6 +54,43 @@ export function PixelCanvas({ width, height, scale, paint, className }: PixelCan
       style={{ width: width * scale, height: height * scale }}
     />
   );
+}
+
+interface BlockMapProps {
+  tiles: number[][];
+  blocks: Block[] | undefined;
+  palettes: Palettes;
+  scale: number;
+}
+
+/** A room's background. Large maps are slow to draw, so only blocks that changed are drawn again. */
+export function BlockMap({ tiles, blocks, palettes, scale }: BlockMapProps) {
+  const ref = useRef<HTMLCanvasElement>(null);
+  const drawn = useRef<Omit<BlockMapProps, 'scale'> | null>(null);
+  const width = (tiles[0]?.length ?? 0) * 16;
+  const height = tiles.length * 16;
+  useEffect(() => {
+    const canvas = ref.current!;
+    const context = canvas.getContext('2d')!;
+    const last = drawn.current;
+    const sameSize = last?.tiles.length === tiles.length && last.tiles[0]?.length === tiles[0]?.length;
+    const old = last && sameSize && last.blocks === blocks && last.palettes === palettes ? last.tiles : null;
+    const images = (blocks ?? []).map((b) => {
+      const image = context.createImageData(16, 16);
+      blit(image, b.pixels, blockColors(palettes, b.palette), 0, 0);
+      return image;
+    });
+    if (!old) context.clearRect(0, 0, width, height);
+    tiles.forEach((row, y) => {
+      const before = old?.[y];
+      if (row === before) return;
+      row.forEach((t, x) => {
+        if (before?.[x] !== t && images[t]) context.putImageData(images[t], x * 16, y * 16);
+      });
+    });
+    drawn.current = { tiles, blocks, palettes };
+  }, [tiles, blocks, palettes, width, height]);
+  return <canvas ref={ref} width={width} height={height} className="pixels" style={{ width: width * scale, height: height * scale }} />;
 }
 
 export function Thumb({ rows, colors, size = 20 }: { rows: readonly string[] | undefined; colors: Colors; size?: number }) {

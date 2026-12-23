@@ -16,10 +16,12 @@ and shows how much of each NES limit is used. ROM bank sizes appear there after 
 | Tileset | The same pixel tools on 16x16 blocks; palette and solid per block |
 | Palettes | The NES colours, and what uses each palette |
 | Object | Sprite, tile collision, variables, events, and nested actions placed by click or drag |
-| Room | Paint, fill and box for blocks; place and move instances with snapping; crowded scanlines striped |
+| Room | Paint, fill and box for blocks; place and move instances with snapping; crowded scanlines striped; camera, followed object, size and zoom |
 | Settings | Name, first room, global variables, external emulator |
 
-Cameras other than fixed are listed but disabled until milestone 3.
+Changing camera also gives the room a size that camera allows. Making a room smaller cuts off blocks and
+instances; undo brings them back. `BlockMap` redraws only the blocks that changed, which keeps painting
+quick on the largest map.
 
 ## State
 
@@ -51,7 +53,7 @@ action needs an entry there and no new form. `actionTree.ts` holds the pure edit
 ## Play
 
 - **Built in:** jsnes in a dialog, at the console's 60.1 frames per second, with keyboard and gamepad.
-  No sound until milestone 4.
+  The outer 8 pixels are hidden, as on most TVs. No sound until milestone 4.
 - **External:** opens the ROM in the chosen emulator, or Mesen.
 
 ## Packaging

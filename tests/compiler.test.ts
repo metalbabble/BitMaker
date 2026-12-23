@@ -70,7 +70,9 @@ test('hardware rules', () => {
   p.rooms['room_a'] = room(Array.from({ length: 5 }, (_, i) => ({ object: 'obj_a', x: 20 + i * 20, y: 50 })));
   expect(codes(p)).toEqual(['scanline-limit']);
   p.rooms['room_a'].camera = 'grid';
-  expect(codes(p)).toEqual(['not-implemented']);
+  expect(codes(p)).toEqual(['no-follow', 'scanline-limit']);
+  p.rooms['room_a'].width = 200;
+  expect(codes(p)).toEqual(['room-size', 'room-size']);
 
   const big = project();
   big.sprites['spr_big']!.width = 12;

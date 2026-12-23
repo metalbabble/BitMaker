@@ -4,7 +4,7 @@ import { join } from 'node:path';
 import { expect, test } from 'vitest';
 import { stringifyResource } from '@bitmaker/format';
 import { loadProject } from '@bitmaker/format/node';
-import { encodeAttributes, encodeTile, NES } from '@bitmaker/target-nes';
+import { encodeTile, NES } from '@bitmaker/target-nes';
 
 const ROOT = new URL('..', import.meta.url).pathname;
 
@@ -45,6 +45,7 @@ test('TypeScript and assembly agree on limits', async () => {
   const constant = (name: string) => Number(new RegExp(`^${name}\\s*=\\s*(\\d+)`, 'm').exec(inc)?.[1]);
   expect(constant('MAX_INSTANCES')).toBe(NES.maxInstances);
   expect(constant('USER_BYTES')).toBe(NES.userBytesPerInstance);
+  expect(constant('MAX_PLACED')).toBe(NES.maxPlacedInstances);
 });
 
 test('sample files are in canonical form', async () => {
@@ -66,13 +67,6 @@ test('malformed files are reported with their location', async () => {
   ]);
 });
 
-test('tile and attribute encoding', () => {
+test('tile encoding', () => {
   expect([...encodeTile(['01230000'], 0, 0)]).toEqual([0b01010000, 0, 0, 0, 0, 0, 0, 0, 0b00110000, 0, 0, 0, 0, 0, 0, 0]);
-  const blocks = new Array<number>(240).fill(0);
-  blocks[0] = 1;
-  blocks[1] = 2;
-  blocks[16] = 3;
-  blocks[17] = 1;
-  expect(encodeAttributes(blocks)[0]).toBe(0b01111001);
-  expect(encodeAttributes(blocks)).toHaveLength(64);
 });

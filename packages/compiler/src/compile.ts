@@ -66,6 +66,9 @@ function checkReferences(project: Project, error: Report): void {
     if (tileset && room.tiles.some((row) => row.some((t) => t >= tileset.blocks.length))) {
       error('unknown-block', `${where}#tiles`, `'${room.tileset}' only has ${tileset.blocks.length} blocks`);
     }
+    if (room.follow !== null && !Object.hasOwn(project.objects, room.follow)) {
+      error('unknown-object', `${where}#follow`, `there is no object named '${room.follow}'`);
+    }
     room.instances.forEach((instance, i) => {
       if (!Object.hasOwn(project.objects, instance.object)) {
         error('unknown-object', `${where}#instances[${i}]`, `there is no object named '${instance.object}'`);

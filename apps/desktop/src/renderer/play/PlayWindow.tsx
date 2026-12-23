@@ -44,7 +44,7 @@ export function PlayWindow({ rom, onClose }: { rom: Uint8Array; onClose: () => v
 
   useEffect(() => {
     setCrash(null);
-    const nes = new HeadlessNes(rom);
+    const nes = new HeadlessNes(rom, {}, { hideEdges: true });
     const context = canvas.current!.getContext('2d')!;
     const image = context.createImageData(SCREEN.width, SCREEN.height);
     const out = new Uint32Array(image.data.buffer);

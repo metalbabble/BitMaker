@@ -1,7 +1,7 @@
 /** How each action looks in the editor. The form is generated from `fields`. */
 import type { Action, Project } from '@bitmaker/format';
 
-export type FieldKind = 'expression' | 'condition' | 'variable' | 'code' | 'object' | 'room' | 'flag' | 'alarm' | 'target';
+export type FieldKind = 'expression' | 'condition' | 'variable' | 'code' | 'object' | 'room' | 'flag' | 'alarm' | 'target' | 'direction' | 'speed';
 
 export interface ActionInfo<A extends Action = Action> {
   title: string;
@@ -22,6 +22,16 @@ export const ACTIONS: { [K in Action['do']]: ActionInfo<Extract<Action, { do: K 
     fields: [
       { key: 'hspeed', label: 'Horizontal', kind: 'expression' },
       { key: 'vspeed', label: 'Vertical', kind: 'expression' },
+    ],
+  },
+  grid_move: {
+    title: 'Move one block',
+    hint: 'Walks 16 pixels, as in a role-playing game. Ignored while a step is under way.',
+    group: 'Motion',
+    create: () => ({ do: 'grid_move', direction: 'right', speed: 1 }),
+    fields: [
+      { key: 'direction', label: 'Direction', kind: 'direction' },
+      { key: 'speed', label: 'Speed', kind: 'speed' },
     ],
   },
   create_instance: {

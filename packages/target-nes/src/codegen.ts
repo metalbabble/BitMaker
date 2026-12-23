@@ -5,12 +5,16 @@
  * go in `acc`, `tmp` is the second operand, and A and Y are free.
  */
 import type { IrCondition, IrExpr, IrStmt, Program, Ref } from '@bitmaker/compiler';
-import type { Button, Diagnostic, Project, Variable, VariableType } from '@bitmaker/format';
-import { encodeAttributes, encodePalettes, type Graphics } from './graphics.ts';
+import type { Button, Camera, Diagnostic, Direction, Project, Variable, VariableType } from '@bitmaker/format';
+import { encodePalettes, type Graphics } from './graphics.ts';
 import { NES } from './limits.ts';
 
 const PAD_BITS: Record<Button, number> = { a: 128, b: 64, select: 32, start: 16, up: 8, down: 4, left: 2, right: 1 };
 const PAD_REGISTER = { held: 'pad', pressed: 'pad_pressed', released: 'pad_released' } as const;
+/** Must match the CAMERA_ constants in runtime/bitmaker.inc. */
+export const CAMERA_KINDS: Record<Camera, number> = { fixed: 0, horizontal: 1, vertical: 2, grid: 3 };
+/** Row in the runtime's grid_move tables; the column is 0, 1 or 2 for speed 1, 2 or 4. */
+const DIRECTION_ROWS: Record<Direction, number> = { left: 0, right: 3, up: 6, down: 9 };
 const NEGATED = { '==': '!=', '!=': '==', '<': '>=', '>=': '<', '>': '<=', '<=': '>' } as const;
 
 const sizeOf = (type: VariableType) => (type === 'byte' ? 1 : 2);
@@ -111,9 +115,11 @@ class EventWriter {
         this.position(s.x, s.y);
         this.emit(`lda #${this.numbers.objects.get(s.object)}`, 'sta arg_type', 'jsr instance_create');
         break;
+      case 'grid_move':
+        this.emit(`ldy #${DIRECTION_ROWS[s.direction] + Math.log2(s.speed)}`, 'jsr grid_move');
+        break;
       case 'destroy':
-        if (s.who === 'self') this.emit('lda #0', 'sta i_type,x');
-        else this.emit('ldy other', 'lda #0', 'sta i_type,y');
+        this.emit(s.who === 'self' ? 'jsr instance_destroy' : 'jsr instance_destroy_other');
         break;
       case 'alarm': {
         const frames = this.load(s.frames);
@@ -135,6 +141,7 @@ class EventWriter {
 
   private address(ref: Ref): Operand {
     if (ref.scope === 'global') return { setup: [], lo: `g_${ref.name}`, hi: `g_${ref.name}+1` };
+    if (ref.scope === 'camera') return { setup: [], lo: `cam_${ref.name}`, hi: `cam_${ref.name}+1` };
     const setup = ref.scope === 'other' ? ['ldy other'] : [];
     const index = ref.scope === 'other' ? 'y' : 'x';
     if (ref.builtin) {
@@ -264,8 +271,26 @@ class EventWriter {
 }
 
 function subPixel(ref: Ref): string | null {
-  if (ref.scope === 'global' || !ref.builtin || (ref.name !== 'x' && ref.name !== 'y')) return null;
+  if (ref.scope === 'global' || ref.scope === 'camera' || !ref.builtin || (ref.name !== 'x' && ref.name !== 'y')) return null;
   return `i_${ref.name}_sub,${ref.scope === 'other' ? 'y' : 'x'}`;
+}
+
+/** Puts each room in the first bank with space, largest rooms first. */
+function packBanks(sizes: number[]): { banks: number[]; homeless: number | null } {
+  const free = new Array<number>(NES.roomBanks).fill(NES.bankBytes);
+  free[0]! -= NES.tileGraphicsBytes;
+  const banks = sizes.map(() => 0);
+  let homeless: number | null = null;
+  const order = sizes.map((_, i) => i).sort((a, b) => sizes[b]! - sizes[a]!);
+  for (const i of order) {
+    const bank = free.findIndex((bytes) => bytes >= sizes[i]!);
+    if (bank < 0) homeless ??= i;
+    else {
+      banks[i] = bank;
+      free[bank]! -= sizes[i]!;
+    }
+  }
+  return { banks, homeless };
 }
 
 export interface GeneratedCode {
@@ -273,6 +298,8 @@ export interface GeneratedCode {
   diagnostics: Diagnostic[];
   globalBytes: number;
   largestObject: number;
+  /** Bytes used by tile graphics and rooms. */
+  dataBytes: number;
 }
 
 export function generate(project: Project, program: Program, graphics: Graphics): GeneratedCode {
@@ -364,9 +391,11 @@ export function generate(project: Project, program: Program, graphics: Graphics)
       flags: object.tileCollision ? 1 : 0,
       w: sprite?.width ?? 0,
       h: sprite?.height ?? 0,
+      right: Math.max(0, (sprite?.width ?? 0) - 1),
+      bottom: Math.max(0, (sprite?.height ?? 0) - 1),
     };
   });
-  for (const key of ['sprite', 'flags', 'w', 'h'] as const) table(`obj_${key}`, [0, ...perObject.map((o) => o[key])]);
+  for (const key of ['sprite', 'flags', 'w', 'h', 'right', 'bottom'] as const) table(`obj_${key}`, [0, ...perObject.map((o) => o[key])]);
 
   const perSprite = graphics.sprites.map((s) => ({
     base: s.baseTile,
@@ -385,21 +414,46 @@ export function generate(project: Project, program: Program, graphics: Graphics)
     table(`block_${corner}`, graphics.blocks.map((b) => b.tiles[i]!));
   });
   table('block_solid', graphics.blocks.map((b) => (b.solid ? 1 : 0)));
+  table('block_palette', graphics.blocks.map((b) => b.palette));
   table('palette_data', encodePalettes(project.palettes));
-  pointers('room', roomNames.map((name) => `room_${name}`));
 
-  lines.push('', '.segment "ROOMS"');
-  for (const name of roomNames) {
+  const encodedRooms = roomNames.map((name) => {
     const room = project.rooms[name]!;
     const start = graphics.tilesetStart[room.tileset]!;
-    const blocks = room.tiles.flat().map((t) => t + start);
-    table(`room_${name}`, [...blocks, ...encodeAttributes(blocks.map((b) => graphics.blocks[b]!.palette))]);
-    const placed = room.instances.flatMap((i) => [objects.get(i.object)!, i.x & 255, i.x >> 8, i.y & 255, i.y >> 8]);
-    lines.push(`    .byte ${[...placed, 0].join(', ')}`);
+    // The runtime finds the followed instance at the front of the list.
+    const first = room.instances.findIndex((i) => i.object === room.follow);
+    const placed = first > 0 ? [room.instances[first]!, ...room.instances.toSpliced(first, 1)] : room.instances;
+    return [
+      ...[room.width - 1, room.height - 1, CAMERA_KINDS[room.camera]],
+      ...[room.follow === null ? 0 : objects.get(room.follow)!, placed.length],
+      ...room.tiles.flat().map((t) => t + start),
+      ...placed.map((i) => objects.get(i.object)!),
+      ...placed.map((i) => i.x & 255),
+      ...placed.map((i) => i.x >> 8),
+      ...placed.map((i) => i.y & 255),
+      ...placed.map((i) => i.y >> 8),
+    ];
+  });
+  const { banks, homeless } = packBanks(encodedRooms.map((r) => r.length));
+  if (homeless !== null) {
+    const message = 'the rooms do not fit in the cartridge; make some smaller or remove some';
+    diagnostics.push({ severity: 'error', code: 'too-much-data', where: `rooms/${roomNames[homeless]}.json`, message });
   }
+  pointers('room', roomNames.map((name) => `room_${name}`));
+  table('room_bank', banks);
+  roomNames.forEach((name, i) => {
+    lines.push('', `.segment "ROOMS${banks[i]}"`);
+    table(`room_${name}`, encodedRooms[i]!);
+  });
 
   lines.push('', '.segment "TILES"');
   table('chr_data', [...graphics.chr]);
   lines.push('');
-  return { asm: lines.join('\n'), diagnostics, globalBytes: layout.globalBytes, largestObject: layout.largestObject };
+  return {
+    asm: lines.join('\n'),
+    diagnostics,
+    globalBytes: layout.globalBytes,
+    largestObject: layout.largestObject,
+    dataBytes: NES.tileGraphicsBytes + encodedRooms.reduce((sum, r) => sum + r.length, 0),
+  };
 }

@@ -97,18 +97,21 @@ next:
     adc spr_frame_tiles,y       ; tile numbers never pass 255, so carry stays clear
     bcc :-
 :   sta tile
-    lda i_y_lo,x                ; sprites appear one line below their Y value
-    sec
-    sbc #1
+    lda i_y_lo,x
+    clc                         ; subtracts one more: sprites appear one line below their Y value
+    sbc cam_y
     sta draw_y
     lda i_y_hi,x
-    sbc #0
+    sbc cam_y+1
     sta draw_y+1
 row:
     ldx self
     lda i_x_lo,x
+    sec
+    sbc cam_x
     sta draw_x
     lda i_x_hi,x
+    sbc cam_x+1
     sta draw_x+1
     lda cols
     sta cols_left
