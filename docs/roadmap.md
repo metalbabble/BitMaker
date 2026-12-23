@@ -7,13 +7,10 @@
 Project files compile to a working ROM from the command line: fixed rooms, sprites, events, actions,
 BitScript, tile and object collisions. Sample: Coin Quest.
 
-## 2. Editor (done, except Windows and Linux packages)
+## 2. Editor (done)
 
 The desktop app in [specs/editor.md](specs/editor.md): every editor, undo, problems, budgets, Play and
 external emulators, and a macOS package with cc65 inside.
-
-Left over: build and test the Windows and Linux packages on those systems. Do it with CI in milestone
-6, or sooner if someone needs them.
 
 ## 3. Scrolling (done)
 
@@ -34,10 +31,17 @@ saves, and characters that can be talked to and block a grid step. Lantern Isle 
 Also random numbers, loops, division, local variables and scripts ([specs/script-language.md](specs/script-language.md)),
 mirrored sprites, and object code in any bank ([specs/nes-runtime.md](specs/nes-runtime.md#code-in-banks)).
 
-## 6. Release
+## 6. Release (waiting for the steps below)
 
-An app icon, installers and signing for macOS, Windows and Linux, tutorials, a trademark check on the name,
-and a test on a real console.
+Built: the icon, licences and notices, samples and a guide with three tutorials in the app, a hardware test game, and a
+GitHub workflow that builds, tests, signs and drafts a release for every system. See [releasing.md](releasing.md).
+
+To do, in this order:
+
+1. Run the workflow on GitHub for the first time. Until then the Windows, Linux and Intel Mac packages are untested.
+2. Add the Apple certificate and key, and check that the signed app opens on another Mac.
+3. Run the [hardware test](hardware-test.md) on a real NES.
+4. Publish 0.9.0, a beta. When people other than us have made games with it, 1.0.
 
 ## Later
 

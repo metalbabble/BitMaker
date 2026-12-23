@@ -1,6 +1,6 @@
 {
   "name": "bitmaker",
-  "version": "0.0.1",
+  "version": "0.9.0",
   "private": true,
   "type": "module",
   "license": "MIT",
@@ -14,6 +14,7 @@
     "test": "vitest run",
     "test:mesen": "node --disable-warning=ExperimentalWarning tests/mesen.ts",
     "test:app": "pnpm --filter @bitmaker/desktop test:app",
+    "hardware-test": "node --disable-warning=ExperimentalWarning packages/cli/src/main.ts build tests/hardware-test",
     "verify": "pnpm typecheck && pnpm test",
     "package": "pnpm --filter @bitmaker/desktop package"
   },

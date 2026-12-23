@@ -3,13 +3,13 @@
  * Run with `pnpm test:app`. Set BITMAKER_SHOTS to a folder to keep screenshots.
  */
 import assert from 'node:assert/strict';
-import { cp, mkdtemp, rm, writeFile } from 'node:fs/promises';
+import { cp, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { compose } from '../../../tests/compose.ts';
 import { HeadlessNes } from '@bitmaker/emulator';
-import { loadProject } from '@bitmaker/format/node';
+import { loadProject, readProjectFiles } from '@bitmaker/format/node';
 import { buildNesRom } from '@bitmaker/target-nes/node';
 import electronPath from 'electron';
 import { _electron, type ElectronApplication, type Page } from 'playwright-core';
@@ -19,21 +19,24 @@ const work = await mkdtemp(join(tmpdir(), 'bitmaker-app-'));
 const shots = process.env['BITMAKER_SHOTS'];
 /** Run against a packaged app instead of the development build. */
 const packaged = process.env['BITMAKER_APP'];
+const plainPath = process.platform === 'win32' ? `${process.env['SystemRoot']}\\System32` : '/usr/bin:/bin';
+/** Shared CI machines are slow, above all to start programs. */
+const patience = process.env['CI'] ? 5 : 1;
 
 async function launch(userData: string): Promise<{ app: ElectronApplication; page: Page; problems: string[] }> {
   const app = await _electron.launch({
     executablePath: packaged ?? (electronPath as unknown as string),
     args: [...(packaged ? [] : [appDir]), `--user-data-dir=${join(work, userData)}`],
     // A packaged app must not need tools from PATH.
-    env: { ...process.env, BITMAKER_HIDDEN: '1', ...(packaged && { PATH: '/usr/bin:/bin' }) } as Record<string, string>,
-    timeout: 8_000,
+    env: { ...process.env, BITMAKER_HIDDEN: '1', ...(packaged && { PATH: plainPath, BITMAKER_CC65: '' }) } as Record<string, string>,
+    timeout: 8_000 * patience,
   });
   // Closing with unsaved edits asks a question nobody can see: answer "Don't Save".
   await app.evaluate(({ dialog }) => {
     dialog.showMessageBoxSync = () => 2;
   });
   const page = await app.firstWindow();
-  page.setDefaultTimeout(5_000);
+  page.setDefaultTimeout(5_000 * patience);
   const problems: string[] = [];
   page.on('console', (m) => {
     // This test reads the Play canvas back, which Chromium comments on.
@@ -72,6 +75,25 @@ async function rename(page: Page, kind: string, name: string) {
   await input.fill(name);
   await input.press('Enter');
   await page.locator('.tree-item[aria-current=true]', { hasText: name }).waitFor();
+}
+
+/** Draws a picture in the sprite editor with the pencil, a line at a time. */
+async function paint(page: Page, rows: string[]) {
+  const box = (await page.getByTestId('pixel-surface').boundingBox())!;
+  const cell = box.width / rows[0]!.length;
+  await button(page, 'Pencil').click();
+  for (const color of ['1', '2', '3']) {
+    await button(page, `Colour ${color}`).click();
+    for (const [y, row] of rows.entries()) {
+      for (const run of row.matchAll(new RegExp(`${color}+`, 'g'))) {
+        const [from, to] = [(run.index + 0.5) * cell, (run.index + run[0].length - 0.5) * cell];
+        await page.mouse.move(box.x + from, box.y + (y + 0.5) * cell);
+        await page.mouse.down();
+        if (to > from) await page.mouse.move(box.x + to, box.y + (y + 0.5) * cell);
+        await page.mouse.up();
+      }
+    }
+  }
 }
 
 /** A hash of the Play window's picture, or of its first `height` lines. */
@@ -391,13 +413,256 @@ async function talkAndSave() {
   }
 }
 
+const GUIDE = join(appDir, '../../docs/guide');
+/** Set to 1 to take the guide's pictures again. */
+const guideShots = process.env['BITMAKER_GUIDE_SHOTS'] === '1';
+
+/** Does what docs/guide/1-first-game.md says, in order. Change them together. */
+async function followFirstTutorial() {
+  const dir = join(work, 'Gem Hunt');
+  const { app, page, problems } = await launch('user-4');
+  const text = await readFile(join(GUIDE, '1-first-game.md'), 'utf8');
+  const code = [...text.matchAll(/```bitscript.*\n([\s\S]*?)```/g)].map((m) => m[1]!.replaceAll(/^ {3}/gm, '').trimEnd());
+  const guideShot = async (name: string) => {
+    await shot(page, `guide-${name}`);
+    if (guideShots) await page.screenshot({ path: join(GUIDE, 'images', `${name}.png`) });
+  };
+  const art = async (sample: string, name: string) => {
+    const { project } = await loadProject(join(appDir, '../../samples', sample));
+    return project!.sprites[name]!.frames[0]!;
+  };
+  const item = (name: string) => page.locator('.tree-item', { hasText: name }).click();
+  const sprite = (name: string) => page.getByLabel('Sprite', { exact: true }).selectOption(name);
+  const event = async (kind: string) => {
+    await page.getByLabel('New event').selectOption({ label: kind });
+    await button(page, 'Add event').click();
+  };
+  const action = (path: string) => page.getByTestId(`action-actions[${path}]`);
+  const place = async (name: string, spots: [number, number][]) => {
+    await page.getByRole('group', { name: 'Object to place' }).getByRole('button', { name }).click();
+    const surface = page.getByTestId('room-surface');
+    const scale = (await surface.boundingBox())!.width / 256;
+    for (const [x, y] of spots) await surface.click({ position: { x: x * scale + 2, y: y * scale + 2 } });
+  };
+  const layer = (name: string) => page.getByRole('group', { name: 'Layer' }).getByRole('button', { name }).click();
+  try {
+    // 1
+    await answerDialog(app, 'showSaveDialog', dir);
+    await button(page, 'New project').click();
+    // 2
+    await button(page, 'Add sprite').click();
+    await rename(page, 'sprite', 'spr_hero');
+    await paint(page, await art('coin-quest', 'spr_hero'));
+    await guideShot('hero');
+    await button(page, 'Add sprite').click();
+    await rename(page, 'sprite', 'spr_gem');
+    await page.getByLabel('Width').selectOption('8');
+    await page.getByLabel('Height').selectOption('8');
+    await button(page, 'Palette 3').click();
+    await paint(page, ['00111100', '01223310', '12233221', '12222221', '12222221', '01222210', '00122100', '00011000']);
+    await button(page, 'Add sprite').click();
+    await rename(page, 'sprite', 'spr_ghost');
+    await button(page, 'Palette 1').click();
+    await paint(page, await art('coin-quest', 'spr_slime'));
+    // 3
+    await button(page, 'Add object').click();
+    await rename(page, 'object', 'obj_hero');
+    await sprite('spr_hero');
+    await page.getByLabel('Stop at solid blocks').check();
+    await event('Step (every frame)');
+    await button(page, 'Run script').click();
+    await page.getByLabel('Script', { exact: true }).fill(code[0]!);
+    // 4
+    await item('room_start');
+    await button(page, 'wall').click();
+    await button(page, 'Box').click();
+    const surface = (await page.getByTestId('room-surface').boundingBox())!;
+    const cell = surface.width / 16;
+    const wall = (x1: number, y1: number, x2: number, y2: number) => drag(page, 'room-surface', [(x1 + 0.5) * cell, (y1 + 0.5) * cell], [(x2 + 0.5) * cell, (y2 + 0.5) * cell]);
+    for (const [x1, y1, x2, y2] of [[0, 0, 15, 0], [0, 14, 15, 14], [0, 0, 0, 14], [15, 0, 15, 14], [4, 4, 4, 8], [8, 7, 11, 7], [7, 11, 10, 11]] as const) await wall(x1, y1, x2, y2);
+    await layer('Objects');
+    await place('obj_hero', [[24, 48]]);
+    // 5
+    await button(page, 'Add sound').click();
+    await rename(page, 'sound', 'snd_gem');
+    await button(page, 'Coin').click();
+    await button(page, 'Settings').click();
+    await button(page, 'Add variable').click();
+    await page.getByLabel('Variable name').fill('gems');
+    await page.getByLabel('Variable name').press('Enter');
+    await button(page, 'Add object').click();
+    await rename(page, 'object', 'obj_gem');
+    await sprite('spr_gem');
+    await item('obj_hero');
+    await page.getByLabel('New event').selectOption({ label: 'Collision with' });
+    await page.getByLabel('Other object').selectOption('obj_gem');
+    await button(page, 'Add event').click();
+    await button(page, 'Play sound').click();
+    await button(page, 'Destroy instance').click();
+    await action('1').getByLabel('Which').selectOption({ label: 'the other instance' });
+    await button(page, 'Set variable').click();
+    await action('2').getByLabel('Variable').fill('global.gems');
+    await action('2').getByLabel('Value').fill('1');
+    await action('2').getByLabel('Add').check();
+    await guideShot('collision');
+    const events = page.getByRole('group', { name: 'Events' });
+    await events.getByRole('button', { name: 'Step' }).click();
+    await button(page, 'Draw number').click();
+    await action('1').getByLabel('Number').fill('global.gems');
+    await action('1').getByLabel('Screen X').fill('16');
+    await action('1').getByLabel('Screen Y').fill('16');
+    await item('room_start');
+    await layer('Objects');
+    await place('obj_gem', [[88, 48], [208, 32], [208, 120], [96, 144], [32, 200]]);
+    // 6
+    await button(page, 'Add object').click();
+    await rename(page, 'object', 'obj_ghost');
+    await sprite('spr_ghost');
+    await page.getByLabel('Stop at solid blocks').check();
+    await button(page, 'Add variable').click();
+    await page.getByLabel('Variable name').fill('direction');
+    await page.getByLabel('Variable name').press('Enter');
+    await page.getByLabel('Type of direction').selectOption('int');
+    await page.getByLabel('Starting value of direction').fill('1');
+    await page.getByLabel('Starting value of direction').press('Enter');
+    await event('Step (every frame)');
+    await button(page, 'Run script').click();
+    await page.getByLabel('Script', { exact: true }).fill(code[1]!);
+    await item('obj_hero');
+    await page.getByLabel('New event').selectOption({ label: 'Collision with' });
+    await page.getByLabel('Other object').selectOption('obj_ghost');
+    await button(page, 'Add event').click();
+    await button(page, 'Set variable').click();
+    await action('0').getByLabel('Variable').fill('global.gems');
+    await action('0').getByLabel('Value').fill('0');
+    await button(page, 'Go to room').click();
+    await action('1').getByLabel('Room').selectOption('room_start');
+    await item('room_start');
+    await layer('Objects');
+    await place('obj_ghost', [[128, 88], [176, 192]]);
+    await guideShot('room');
+    // 7
+    await button(page, 'Add room').click();
+    await rename(page, 'room', 'room_win');
+    await button(page, 'Add object').click();
+    await rename(page, 'object', 'obj_win');
+    await event('Create');
+    await button(page, 'Set alarm').click();
+    await action('0').getByLabel('Frames').fill('30');
+    await event('Alarm');
+    await button(page, 'Show message').click();
+    await action('0').getByLabel('Message').fill('You found every gem!');
+    await button(page, 'Set variable').click();
+    await action('1').getByLabel('Variable').fill('global.gems');
+    await action('1').getByLabel('Value').fill('0');
+    await button(page, 'Go to room').click();
+    await action('2').getByLabel('Room').selectOption('room_start');
+    await item('room_win');
+    await layer('Objects');
+    await place('obj_win', [[64, 64]]);
+    await item('obj_hero');
+    await events.getByRole('button', { name: 'obj_gem' }).click();
+    await button(page, 'If').click();
+    await action('3').getByLabel('Condition').fill('global.gems == 5');
+    await button(page, 'Go to room').dragTo(page.getByTestId('drop-actions[3].then[0]'));
+    await action('3].then[0').getByLabel('Room').selectOption('room_win');
+    await page.getByText('None. Your game is ready to play.').waitFor();
+
+    await button(page, 'Play').click();
+    await page.getByTestId('play-screen').waitFor();
+    await page.waitForTimeout(300);
+    await page.keyboard.down('ArrowRight');
+    await page.waitForTimeout(900);
+    await page.keyboard.up('ArrowRight');
+    await guideShot('play');
+    await page.keyboard.press('Escape');
+    await command(app, 'save');
+    await page.waitForFunction(() => !document.title.includes('edited'));
+    assert.deepEqual(problems, [], 'the app logged problems');
+  } catch (e) {
+    await shot(page, 'failure-guide');
+    throw e;
+  } finally {
+    await app.close();
+  }
+
+  // Collect the five gems with a steady hand
+  const { project } = await loadProject(dir);
+  const { output } = await buildNesRom(project!, join(work, 'gem-hunt'));
+  const nes = new HeadlessNes(output!.rom, output!.symbols);
+  nes.run(20);
+  const start = nes.peek('room_now');
+  const slots = (name: string) => Array.from({ length: 24 }, (_, i) => i).filter((i) => nes.peek('i_type', i) === Object.keys(project!.objects).indexOf(name) + 1);
+  const slot = slots('obj_hero')[0]!;
+  const ghosts = slots('obj_ghost');
+  /** Lets a ghost pass: waits until it is between these two places, on its way from the first to the second. */
+  const wait = (ghost: number, from: number, to: number) => {
+    for (let i = 0, last = 0; i < 600; i++) {
+      const x = nes.peek('i_x_lo', ghosts[ghost]!);
+      if (last && x > Math.min(from, to) && x < Math.max(from, to) && Math.sign(x - last) === Math.sign(to - from)) return;
+      last = x;
+      nes.run(1);
+    }
+  };
+  const go = (axis: 'x' | 'y', to: number) => {
+    for (let i = 0; i < 300; i++) {
+      const gap = to - nes.peek(`i_${axis}_lo`, slot);
+      if (Math.abs(gap) < 2 || nes.peek('room_now') !== start) return;
+      nes.run(1, axis === 'x' ? (gap > 0 ? 'right' : 'left') : gap > 0 ? 'down' : 'up');
+    }
+  };
+  go('x', 88);
+  go('y', 28);
+  go('x', 208);
+  wait(0, 160, 120);
+  go('y', 124);
+  go('x', 96);
+  go('y', 144);
+  go('x', 32);
+  wait(1, 80, 120);
+  go('y', 200);
+  nes.run(40);
+  assert.equal(nes.peek('g_gems'), 5, 'all gems are counted');
+  assert.notEqual(nes.peek('room_now'), start, 'the fifth gem leads to room_win');
+  assert.equal(nes.peek('box_open'), 1, 'which says so');
+}
+
 async function openTheSample() {
   const dir = join(work, 'coin-quest');
   await cp(join(appDir, '../../samples/coin-quest'), dir, { recursive: true, filter: (f) => !f.endsWith('/build') });
   const { app, page, problems } = await launch('user-2');
   try {
+    await page.getByRole('heading', { name: 'Start from a sample' }).waitFor();
+    await shot(page, 'welcome');
+
+    // The guide opens beside the editor, and its links work
+    const opened = app.waitForEvent('window');
+    await button(page, 'Guide').click();
+    const guide = await opened;
+    await guide.getByRole('heading', { name: 'BitMaker Guide' }).waitFor();
+    await shot(guide, 'guide-index');
+    await guide.getByRole('main').getByRole('link', { name: 'Gem Hunt' }).click();
+    await guide.getByRole('heading', { name: 'Gem Hunt', exact: true }).waitFor();
+    assert.ok(await guide.getByRole('img').first().evaluate((img) => (img as HTMLImageElement).naturalWidth > 0));
+    await shot(guide, 'guide-tutorial');
+    await guide.getByRole('navigation').getByRole('link', { name: 'Script' }).click();
+    await guide.getByRole('heading', { name: 'Script', exact: true }).waitFor();
+    await shot(guide, 'guide-script');
+    await guide.close();
+
+    // A sample opens as a copy, and will not overwrite anything
+    const copy = join(work, 'My Coin Quest');
+    await answerDialog(app, 'showSaveDialog', copy);
+    await page.locator('.recent', { hasText: 'Coin Quest' }).click();
+    await page.getByText('None. Your game is ready to play.').waitFor();
+    assert.deepEqual(await readProjectFiles(copy), await readProjectFiles(dir));
+    await command(app, 'coin-quest');
+    await page.getByRole('alert').filter({ hasText: 'My Coin Quest already has files in it' }).waitFor();
+    await button(page, 'Dismiss').click();
+
     await answerDialog(app, 'showOpenDialog', dir);
-    await button(page, 'Open project').click();
+    await command(app, 'open');
+    await page.waitForFunction(() => document.querySelector('.tree-item'));
     for (const [name, wait] of [
       ['room_garden', 'room-surface'],
       ['spr_hero', 'pixel-surface'],
@@ -449,7 +714,7 @@ async function openTheSample() {
     await page.mouse.move(box.x + 180, box.y + 140, { steps: 12 });
     await page.mouse.up();
     const took = Date.now() - started;
-    assert.ok(took < 1500, `painting on the largest map took ${took} ms for 12 moves`);
+    assert.ok(took < 1500 * patience, `painting on the largest map took ${took} ms for 12 moves`);
     if (shots) console.log(`12 paint moves on a 128x120 map: ${took} ms`);
     await shot(page, 'room-large');
     await page.getByLabel('Zoom').selectOption('0.5');
@@ -470,7 +735,7 @@ async function openTheSample() {
 }
 
 try {
-  const results = await Promise.allSettled([makeGameFromNothing(), openTheSample(), talkAndSave()]);
+  const results = await Promise.allSettled([makeGameFromNothing(), openTheSample(), talkAndSave(), followFirstTutorial()]);
   const failures = results.flatMap((r) => (r.status === 'rejected' ? [r.reason] : []));
   for (const f of failures) console.error(f);
   if (failures.length) process.exitCode = 1;

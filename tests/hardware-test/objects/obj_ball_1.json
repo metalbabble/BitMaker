@@ -1,0 +1,7 @@
+{
+  "sprite": "spr_ball_1",
+  "tileCollision": false,
+  "blocksSteps": false,
+  "variables": [],
+  "events": []
+}

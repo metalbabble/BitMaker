@@ -1,3 +1,4 @@
+import { fileURLToPath } from 'node:url';
 import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -202,7 +203,7 @@ test.concurrent('resources named like the build’s own tables still build', asy
 });
 
 test.concurrent.each(['coin-quest', 'sky-hop', 'lantern-isle'])('%s keeps playing music past its first loop', async (sample) => {
-  const { project: p } = await loadProject(new URL(`../samples/${sample}`, import.meta.url).pathname);
+  const { project: p } = await loadProject(fileURLToPath(new URL(`../samples/${sample}`, import.meta.url)));
   const heard: number[] = [];
   const nes = await boot(p!, 0, { sound: { rate: 8000, onSample: (s) => heard.push(s) } });
   nes.run(1500);

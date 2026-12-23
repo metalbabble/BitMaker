@@ -1,0 +1,17 @@
+{
+  "sprite": "spr_ball_2",
+  "tileCollision": false,
+  "blocksSteps": false,
+  "variables": [],
+  "events": [
+    {
+      "on": "step",
+      "actions": [
+        {
+          "do": "script",
+          "code": "if (y <= 160 && x < 384) { grid_move(dir_right, 2); }\nif (x >= 384 && y < 384) { grid_move(dir_down, 2); }\nif (y >= 384 && x > 160) { grid_move(dir_left, 2); }\nif (x <= 160 && y > 160) { grid_move(dir_up, 2); }"
+        }
+      ]
+    }
+  ]
+}

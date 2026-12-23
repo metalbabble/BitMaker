@@ -1,6 +1,7 @@
 /** Everything the renderer can ask the main process to do. */
 import type { Diagnostic, ProjectFiles } from '@bitmaker/format';
 import type { Budget } from '@bitmaker/target-nes';
+import type { SampleFolder } from './samples.ts';
 
 export interface OpenedProject {
   dir: string;
@@ -13,13 +14,16 @@ export interface BuildReply {
   budgets: Budget[];
 }
 
+/** A sample's command is its folder's name. */
 export const COMMANDS = ['new', 'open', 'save', 'save-and-close', 'undo', 'redo', 'play', 'play-external'] as const;
-export type Command = (typeof COMMANDS)[number];
+export type Command = (typeof COMMANDS)[number] | SampleFolder;
 
 export interface Bridge {
   recent(): Promise<string[]>;
   /** Asks where to put a new project. Nothing is written until the first save. */
   chooseNew(): Promise<string | null>;
+  /** Asks where to put a copy of a sample, and opens the copy. */
+  copySample(folder: SampleFolder): Promise<OpenedProject | null>;
   open(): Promise<OpenedProject | null>;
   openRecent(dir: string): Promise<OpenedProject>;
   /** Saves to the open project's folder. */
@@ -33,6 +37,7 @@ export interface Bridge {
   playExternal(files: ProjectFiles): Promise<BuildReply>;
   /** Returns the chosen emulator's name, or null if cancelled. */
   chooseEmulator(): Promise<string | null>;
+  openGuide(): Promise<void>;
   setUnsaved(unsaved: boolean): void;
   onCommand(listener: (command: Command) => void): () => void;
 }
@@ -40,6 +45,7 @@ export interface Bridge {
 export const METHODS = [
   'recent',
   'chooseNew',
+  'copySample',
   'open',
   'openRecent',
   'save',
@@ -48,4 +54,5 @@ export const METHODS = [
   'chooseSongFile',
   'playExternal',
   'chooseEmulator',
+  'openGuide',
 ] as const satisfies readonly (keyof Bridge)[];

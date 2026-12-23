@@ -1,0 +1,148 @@
+# Builds, tests and packages BitMaker on every system it supports. A tag such as v1.0.0 also makes a
+# draft release with the installers. Setup and steps: docs/releasing.md.
+name: build
+on:
+  push:
+    branches: [main]
+    tags: ['v*']
+  pull_request:
+
+permissions:
+  contents: read
+
+env:
+  CC65: V2.19
+
+jobs:
+  # Windows programs of cc65, made the way the cc65 project makes its own.
+  cc65-windows:
+    runs-on: ubuntu-24.04
+    steps:
+      - run: sudo apt-get update && sudo apt-get install -y gcc-mingw-w64-x86-64
+      - run: |
+          git clone --depth 1 --branch "$CC65" https://github.com/cc65/cc65
+          make -C cc65/src -j4 ca65 ld65 CROSS_COMPILE=x86_64-w64-mingw32- LDFLAGS=-static
+          cp cc65/LICENSE cc65/bin/
+      - uses: actions/upload-artifact@v7
+        with:
+          name: cc65-windows
+          path: cc65/bin
+
+  build:
+    needs: cc65-windows
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { os: macos-latest, name: mac-arm64, app: mac-arm64/BitMaker.app/Contents/MacOS/BitMaker }
+          - { os: macos-15-intel, name: mac-x64, app: mac/BitMaker.app/Contents/MacOS/BitMaker }
+          - { os: windows-latest, name: windows, app: win-unpacked/BitMaker.exe }
+          - { os: ubuntu-24.04, name: linux, app: linux-unpacked/bitmaker }
+    name: ${{ matrix.name }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    defaults:
+      run:
+        shell: bash
+    env:
+      BITMAKER_CC65: ${{ github.workspace }}/cc65/bin
+      BITMAKER_RELEASE: '1'
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 26
+      - run: npm install --global pnpm@12
+
+      - name: Get cc65 for Windows
+        if: runner.os == 'Windows'
+        uses: actions/download-artifact@v8
+        with:
+          name: cc65-windows
+          path: cc65/bin
+      # Homebrew's only runs on the newest macOS, and Linux packages differ in their system libraries.
+      - name: Build cc65
+        if: runner.os != 'Windows'
+        env:
+          MACOSX_DEPLOYMENT_TARGET: '13.0'
+          LDFLAGS: ${{ runner.os == 'Linux' && '-static' || '' }}
+        run: |
+          git clone --depth 1 --branch "$CC65" https://github.com/cc65/cc65 cc65
+          make -C cc65/src -j4 ca65 ld65
+          cp cc65/LICENSE cc65/bin/
+
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm typecheck
+        if: runner.os != 'Windows'
+      - run: pnpm test
+      # Electron downloads itself when first asked for, and checks what it got.
+      - run: node node_modules/electron/install.js
+        working-directory: apps/desktop
+
+      - name: Prepare the Linux desktop
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update && sudo apt-get install -y xvfb
+          sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
+
+      # Secrets are empty in pull requests from other people, which then get unsigned packages.
+      - name: Package
+        env:
+          SECRET_CSC_LINK: ${{ secrets.MAC_CERTIFICATE }}
+          SECRET_CSC_KEY_PASSWORD: ${{ secrets.MAC_CERTIFICATE_PASSWORD }}
+          SECRET_APPLE_API_KEY: ${{ secrets.APPLE_API_KEY }}
+          SECRET_APPLE_API_KEY_ID: ${{ secrets.APPLE_API_KEY_ID }}
+          SECRET_APPLE_API_ISSUER: ${{ secrets.APPLE_API_ISSUER }}
+          BITMAKER_REQUIRE_SIGNING: ${{ startsWith(github.ref, 'refs/tags/v') && '1' || '' }}
+        run: |
+          if [ "$RUNNER_OS" = macOS ] && [ -n "$SECRET_CSC_LINK" ]; then
+            printf '%s' "$SECRET_APPLE_API_KEY" > "$RUNNER_TEMP/apple.p8"
+            export CSC_LINK="$SECRET_CSC_LINK" CSC_KEY_PASSWORD="$SECRET_CSC_KEY_PASSWORD"
+            export APPLE_API_KEY="$RUNNER_TEMP/apple.p8" APPLE_API_KEY_ID="$SECRET_APPLE_API_KEY_ID" APPLE_API_ISSUER="$SECRET_APPLE_API_ISSUER"
+          fi
+          pnpm run package --config.extraMetadata.homepage="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY"
+        working-directory: apps/desktop
+
+      - name: Test the packaged app
+        env:
+          BITMAKER_APP: ${{ github.workspace }}/apps/desktop/release/${{ matrix.app }}
+          BITMAKER_SHOTS: ${{ github.workspace }}/shots
+        run: |
+          mkdir -p shots
+          ${{ runner.os == 'Linux' && 'xvfb-run -a' || '' }} pnpm test:app
+      - uses: actions/upload-artifact@v7
+        if: failure()
+        with:
+          name: shots-${{ matrix.name }}
+          path: shots
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: BitMaker-${{ matrix.name }}
+          path: |
+            apps/desktop/release/BitMaker-*.dmg
+            apps/desktop/release/BitMaker-*.exe
+            apps/desktop/release/BitMaker-*.AppImage
+            apps/desktop/release/BitMaker-*.deb
+          if-no-files-found: error
+
+  release:
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: build
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v8
+        with:
+          pattern: BitMaker-*
+          path: files
+          merge-multiple: true
+      - name: Make a draft release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          [ "$GITHUB_REF_NAME" = "v$(node -p "require('./apps/desktop/package.json').version")" ] || { echo "The tag must match the version in apps/desktop/package.json"; exit 1; }
+          (cd files && sha256sum * > SHA256SUMS.txt)
+          gh release create "$GITHUB_REF_NAME" files/* --draft --title "BitMaker ${GITHUB_REF_NAME#v}" --notes-file docs/release-notes.md

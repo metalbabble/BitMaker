@@ -64,9 +64,19 @@ how many boxes they take, counted by the same code that lays them out for the RO
 
 ## Packaging
 
-`pnpm package` bundles the app, copies this machine's ca65 and ld65 with their licence, and runs
-electron-builder. macOS works, with an ad-hoc signature that suits only the machine it was built on.
-**Planned:** tested Windows and Linux packages, release signing and an icon.
+`pnpm package` builds the app and its installer, for the system it runs on; `pnpm --filter @bitmaker/desktop
+package:folder` skips the installer. The package holds this machine's ca65 and ld65, the runtime, the samples, the
+guide and everyone's licences. The icon is drawn by `scripts/icon.ts`. Signing, Windows, Linux and releases:
+[releasing.md](../releasing.md).
+
+## Samples and guide
+
+- **New from Sample** copies a sample into a new folder and opens the copy. `src/shared/samples.ts` lists them.
+- **Help > BitMaker Guide** (F1) opens `docs/guide` in a window of its own. `scripts/guide.ts` makes its pages when
+  the app is built, and knows only the Markdown those pages use. The window runs no scripts, and only opens
+  `https` links, in the browser.
+- The guide is for game makers and the specs are for people working on BitMaker. When a label, action or script
+  function changes, change both. Tests check the guide's code, links and first tutorial.
 
 ## Planned
 

@@ -1,0 +1,5 @@
+{
+  "parameters": [],
+  "returns": null,
+  "code": "if (global.test == 0) { room_goto(room_picture); }\nif (global.test == 1) { room_goto(room_across); }\nif (global.test == 2) { room_goto(room_down); }\nif (global.test == 3) { room_goto(room_map); }\nif (global.test == 4) { room_goto(room_busy); }\nif (global.test == 5) { room_goto(room_save); }"
+}

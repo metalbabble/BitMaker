@@ -5,10 +5,12 @@ A desktop game maker, in the spirit of GameMaker 6 and 7, whose games are real N
 You make sprites, tiles, objects and rooms, describe behaviour with events and actions (or a small
 script language), and BitMaker compiles the lot into a `.nes` file for an emulator or a real console.
 
-**Status: early.** You can make and play scrolling games in the editor, from platformers to RPG
-overworlds. Games have music from
-FamiStudio, sound effects, dialogue, a status display and battery saves, and
-scripts of your own. See the [roadmap](docs/roadmap.md).
+![The hero, two ghosts and some gems from the first tutorial](docs/guide/images/play.png)
+
+**Status: beta.** You can make single-screen games, platformers and small role-playing games, with
+music from FamiStudio, sound effects, dialogue, a status display, battery saves and scripts of your own.
+The [guide](docs/guide/index.md) starts with three tutorials. It is also in the app, under Help.
+What comes next is in the [roadmap](docs/roadmap.md).
 
 ## Try it
 
@@ -22,13 +24,14 @@ pnpm install
 pnpm app
 ```
 
-Then open one of the `samples` (`coin-quest`, `sky-hop` or `lantern-isle`), or start a new project. The first launch downloads Electron.
+Then start from a sample, or a new project. The first launch downloads Electron.
 
 There is also a command line: `pnpm bitmaker play samples/coin-quest` opens the ROM in Mesen (set
 `BITMAKER_EMULATOR` to use another emulator). Other commands are `check`, `build` and `shot`
 (screenshot).
 
-`pnpm package` makes an installer for the platform you are on, with cc65 included.
+`pnpm package` makes an installer for the platform you are on, with cc65 included. See
+[releasing](docs/releasing.md).
 
 ## How it fits together
 
@@ -41,5 +44,12 @@ There is also a command line: `pnpm bitmaker play samples/coin-quest` opens the 
 | `packages/cli` | The `bitmaker` command |
 | `apps/desktop` | The Electron editor |
 
-Start with [docs/architecture.md](docs/architecture.md). Released under the [MIT license](LICENSE). Games
-with sound include the FamiStudio sound engine, which has [its own permissive notice](packages/target-nes/runtime/famistudio/README.md).
+Start with [docs/architecture.md](docs/architecture.md).
+
+## Licence
+
+BitMaker is under the [MIT license](LICENSE). The engine that goes into your games is under
+[0BSD](packages/target-nes/runtime/LICENSE), so your games owe nothing, not even a credit. Games with sound include
+the FamiStudio sound engine, which has [its own permissive notice](packages/target-nes/runtime/famistudio/README.md).
+
+NES is a trademark of Nintendo. BitMaker is not connected to Nintendo, nor to GameMaker.

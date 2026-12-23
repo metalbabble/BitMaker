@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { formatDiagnostic, parseProject, serializeProject, type Diagnostic, type Project, type ResourceFolder } from '@bitmaker/format';
 import { checkForNes, type Budget } from '@bitmaker/target-nes';
 import type { Command, OpenedProject } from '../shared/bridge.ts';
+import { SAMPLES, type SampleFolder } from '../shared/samples.ts';
 import { bridge, onError, showError } from './bridge.ts';
 import { addResource, allNames, FOLDER_INFO, freeName, newProject } from './defaults.ts';
 import { ObjectEditor } from './editors/ObjectEditor.tsx';
@@ -48,6 +49,10 @@ async function create(): Promise<void> {
   await save();
 }
 
+async function copySample(folder: SampleFolder): Promise<void> {
+  if (confirmDiscard()) show(await bridge.copySample(folder));
+}
+
 async function open(): Promise<void> {
   if (confirmDiscard()) show(await bridge.open());
 }
@@ -90,6 +95,9 @@ export function App() {
   run.current = (command) => {
     const commands: Record<Command, () => unknown> = {
       new: create,
+      'coin-quest': () => copySample('coin-quest'),
+      'sky-hop': () => copySample('sky-hop'),
+      'lantern-isle': () => copySample('lantern-isle'),
       open,
       save: () => {
         // Apply a half-typed name or number first.
@@ -145,7 +153,17 @@ function Welcome({ command }: { command: (c: Command) => () => void }) {
           New project
         </button>
         <button onClick={command('open')}>Open project</button>
+        <button onClick={() => bridge.openGuide().catch(showError)}>Guide</button>
       </div>
+      <section>
+        <h2>Start from a sample</h2>
+        {SAMPLES.map((s) => (
+          <button key={s.folder} className="recent" onClick={command(s.folder)}>
+            <strong>{s.title}</strong>
+            <span className="muted">{s.about}</span>
+          </button>
+        ))}
+      </section>
       {recent.length > 0 && (
         <section>
           <h2>Recent</h2>

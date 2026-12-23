@@ -1,0 +1,37 @@
+{
+  "sprite": null,
+  "tileCollision": false,
+  "blocksSteps": false,
+  "variables": [],
+  "events": [
+    {
+      "on": "step",
+      "actions": [
+        {
+          "do": "script",
+          "code": "if (button_held(btn_up)) { draw_sprite(40, 152, spr_lamp, 1); } else { draw_sprite(40, 152, spr_lamp, 0); }\nif (button_held(btn_down)) { draw_sprite(56, 152, spr_lamp, 1); } else { draw_sprite(56, 152, spr_lamp, 0); }\nif (button_held(btn_left)) { draw_sprite(72, 152, spr_lamp, 1); } else { draw_sprite(72, 152, spr_lamp, 0); }\nif (button_held(btn_right)) { draw_sprite(88, 152, spr_lamp, 1); } else { draw_sprite(88, 152, spr_lamp, 0); }\nif (button_held(btn_select)) { draw_sprite(112, 152, spr_lamp, 1); } else { draw_sprite(112, 152, spr_lamp, 0); }\nif (button_held(btn_start)) { draw_sprite(128, 152, spr_lamp, 1); } else { draw_sprite(128, 152, spr_lamp, 0); }\nif (button_held(btn_b)) { draw_sprite(152, 152, spr_lamp, 1); } else { draw_sprite(152, 152, spr_lamp, 0); }\nif (button_held(btn_a)) { draw_sprite(168, 152, spr_lamp, 1); } else { draw_sprite(168, 152, spr_lamp, 0); }"
+        }
+      ]
+    },
+    {
+      "on": "button_pressed",
+      "button": "a",
+      "actions": [
+        {
+          "do": "play_sound",
+          "sound": "snd_pulse"
+        }
+      ]
+    },
+    {
+      "on": "button_pressed",
+      "button": "b",
+      "actions": [
+        {
+          "do": "play_sound",
+          "sound": "snd_noise"
+        }
+      ]
+    }
+  ]
+}

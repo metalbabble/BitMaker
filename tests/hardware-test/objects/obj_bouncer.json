@@ -1,0 +1,28 @@
+{
+  "sprite": "spr_ball_3",
+  "tileCollision": true,
+  "blocksSteps": false,
+  "variables": [
+    {
+      "name": "dx",
+      "type": "fixed",
+      "initial": 1.25
+    },
+    {
+      "name": "dy",
+      "type": "fixed",
+      "initial": 0.75
+    }
+  ],
+  "events": [
+    {
+      "on": "step",
+      "actions": [
+        {
+          "do": "script",
+          "code": "if (hspeed == 0) { dx = -dx; hspeed = dx; }\nif (vspeed == 0) { dy = -dy; vspeed = dy; }"
+        }
+      ]
+    }
+  ]
+}

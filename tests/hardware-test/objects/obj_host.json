@@ -1,0 +1,56 @@
+{
+  "sprite": null,
+  "tileCollision": false,
+  "blocksSteps": false,
+  "variables": [],
+  "events": [
+    {
+      "on": "create",
+      "actions": [
+        {
+          "do": "script",
+          "code": "if (global.test == 4) { music_play(song_sky); } else { music_stop(); }\nalarm_set(0, 20);"
+        }
+      ]
+    },
+    {
+      "on": "alarm",
+      "alarm": 0,
+      "actions": [
+        {
+          "do": "script",
+          "code": "scr_explain();"
+        }
+      ]
+    },
+    {
+      "on": "button_pressed",
+      "button": "start",
+      "actions": [
+        {
+          "do": "script",
+          "code": "global.test += 1;\nif (global.test > 5) { global.test = 0; }\nscr_go();"
+        }
+      ]
+    },
+    {
+      "on": "button_pressed",
+      "button": "select",
+      "actions": [
+        {
+          "do": "script",
+          "code": "if (global.test > 0) { global.test -= 1; scr_go(); }"
+        }
+      ]
+    },
+    {
+      "on": "step",
+      "actions": [
+        {
+          "do": "script",
+          "code": "draw_number(16, 16, global.test + 1);"
+        }
+      ]
+    }
+  ]
+}

@@ -1,0 +1,27 @@
+{
+  "sprite": null,
+  "tileCollision": false,
+  "blocksSteps": false,
+  "variables": [],
+  "events": [
+    {
+      "on": "create",
+      "actions": [
+        {
+          "do": "script",
+          "code": "alarm_set(0, 20);"
+        }
+      ]
+    },
+    {
+      "on": "alarm",
+      "alarm": 0,
+      "actions": [
+        {
+          "do": "script",
+          "code": "if (global.loaded == 0 && save_exists()) { game_load(); } else { room_goto(room_picture); }"
+        }
+      ]
+    }
+  ]
+}

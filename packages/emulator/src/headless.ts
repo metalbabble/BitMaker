@@ -22,9 +22,11 @@ const SAVE_END = 0x8000;
 export interface NesOptions {
   /** Blanks the outer 8 pixels, as most TVs do. */
   hideEdges?: boolean;
-  /** Receives every sound sample, from -1 to 1. Without it no sound is made, which is faster. */
   /** What `readSave` returned earlier, as if the cartridge were put back in. */
   save?: Uint8Array | undefined;
+  /** Fills all memory with junk made from this number first, as a real console does when switched on. */
+  junk?: number | undefined;
+  /** Receives every sound sample, from -1 to 1. Without it no sound is made, which is faster. */
   sound?: { rate: number; onSample: (sample: number) => void };
 }
 
@@ -36,7 +38,7 @@ export class HeadlessNes {
   private readonly battery: boolean;
   private readonly symbols: Record<string, number>;
 
-  constructor(rom: Uint8Array, symbols: Record<string, number> = {}, { hideEdges = false, save, sound }: NesOptions = {}) {
+  constructor(rom: Uint8Array, symbols: Record<string, number> = {}, { hideEdges = false, save, junk, sound }: NesOptions = {}) {
     this.symbols = symbols;
     this.nes = new NES({
       emulateSound: sound !== undefined,
@@ -51,8 +53,20 @@ export class HeadlessNes {
     });
     this.nes.loadROM(rom);
     this.battery = (rom[6]! & 2) !== 0;
+    if (junk !== undefined) this.fillWithJunk(junk);
     if (this.battery) save?.forEach((byte, i) => (this.memory[SAVE_START + i] = byte));
     (this.nes as unknown as { ppu: { clipToTvSize: boolean } }).ppu.clipToTvSize = hideEdges;
+  }
+
+  private fillWithJunk(seed: number): void {
+    let state = seed;
+    const next = () => ((state = (Math.imul(state, 1103515245) + 12345) & 0x7fffffff) >> 16) & 0xff;
+    for (let i = 0; i < 0x800; i++) this.memory[i] = next();
+    for (let i = 0x6000; i < 0x8000; i++) this.memory[i] = next();
+    const { ppu } = this.nes as unknown as { ppu: { spriteMem: Uint8Array; writeMem(address: number, value: number): void } };
+    for (let i = 0; i < 0x3000; i++) ppu.writeMem(i, next());
+    for (let i = 0x3f00; i < 0x3f20; i++) ppu.writeMem(i, next() & 0x3f);
+    for (let i = 0; i < 0x100; i++) ppu.spriteMem[i] = next();
   }
 
   /** Runs whole video frames with these buttons held, then releases them. */

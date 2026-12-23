@@ -1,8 +1,9 @@
 {
   "name": "@bitmaker/desktop",
   "productName": "BitMaker",
-  "version": "0.0.1",
+  "version": "0.9.0",
   "description": "Make NES games with sprites, objects, rooms and events",
+  "author": "BitMaker contributors",
   "private": true,
   "type": "module",
   "license": "MIT",
@@ -26,6 +27,8 @@
     "build": "node scripts/build.ts",
     "start": "node scripts/build.ts && electron .",
     "test:app": "node scripts/build.ts && node --disable-warning=ExperimentalWarning tests/app.ts",
-    "package": "node scripts/build.ts && node scripts/vendor-cc65.ts && electron-builder --publish never"
+    "icon": "node scripts/icon.ts",
+    "package:folder": "pnpm run package --dir",
+    "package": "node scripts/build.ts && node scripts/vendor-cc65.ts && electron-builder --config electron-builder.config.mjs --publish never"
   }
 }

@@ -1,4 +1,5 @@
 /** Plays the scrolling samples from start to finish. */
+import { fileURLToPath } from 'node:url';
 import { expect, test } from 'vitest';
 import type { HeadlessNes, PadButton } from '@bitmaker/emulator';
 import type { Project, Room } from '@bitmaker/format';
@@ -7,7 +8,7 @@ import { checkForNes } from '@bitmaker/target-nes';
 import { boot, slotsOf } from './helpers.ts';
 
 async function start(sample: string) {
-  const { project, diagnostics } = await loadProject(new URL(`../samples/${sample}`, import.meta.url).pathname);
+  const { project, diagnostics } = await loadProject(fileURLToPath(new URL(`../samples/${sample}`, import.meta.url)));
   expect(diagnostics).toEqual([]);
   expect(checkForNes(project!).diagnostics).toEqual([]);
   return { project: project!, nes: await boot(project!) };

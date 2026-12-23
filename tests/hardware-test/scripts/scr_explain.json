@@ -1,0 +1,5 @@
+{
+  "parameters": [],
+  "returns": null,
+  "code": "if (global.test == 0) { message_show(\"1. PICTURE\\nFour sets of colour bars. Four balls: red, blue, green, yellow. Press each button: its lamp lights. A and B make sounds. START goes on.\"); }\nif (global.test == 1) { message_show(\"2. ACROSS\\nThe view glides right and back. Posts stay whole and nothing flickers.\"); }\nif (global.test == 2) { message_show(\"3. DOWN\\nThe view glides down and back. Trees stay whole.\"); }\nif (global.test == 3) { message_show(\"4. MAP\\nThe view goes round in a square, one block at a time. Colours stay right.\"); }\nif (global.test == 4) { message_show(\"5. BUSY\\nMusic plays at an even speed. Eight balls bounce, and none gets stuck in a wall.\"); }\nif (global.test == 5) {\n  message_show(\"6. SAVE\\nSaved so far: {global.saves}\");\n  if (message_ask(\"Save again?\")) {\n    global.saves += 1;\n    global.loaded = 1;\n    game_save();\n    message_show(\"Saved: {global.saves}\\nTurn the console off and on. It should come back here with that number.\");\n  }\n}"
+}

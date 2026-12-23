@@ -1,4 +1,5 @@
 /** Plays the sample game. */
+import { fileURLToPath } from 'node:url';
 import { expect, test } from 'vitest';
 import { loadProject } from '@bitmaker/format/node';
 import { boot, slotsOf } from './helpers.ts';
@@ -7,7 +8,7 @@ const COIN = 1;
 const HERO = 2;
 
 async function start() {
-  const { project, diagnostics } = await loadProject(new URL('../samples/coin-quest', import.meta.url).pathname);
+  const { project, diagnostics } = await loadProject(fileURLToPath(new URL('../samples/coin-quest', import.meta.url)));
   expect(diagnostics).toEqual([]);
   return boot(project!);
 }

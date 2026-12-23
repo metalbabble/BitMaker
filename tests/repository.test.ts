@@ -1,12 +1,14 @@
 /** Guards rules from CLAUDE.md that would otherwise rely on people remembering them. */
+import { fileURLToPath } from 'node:url';
 import { readdir, readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { expect, test } from 'vitest';
 import { stringifyResource } from '@bitmaker/format';
 import { loadProject } from '@bitmaker/format/node';
 import { encodeTile, NES } from '@bitmaker/target-nes';
+import { SAMPLES } from '../apps/desktop/src/shared/samples.ts';
 
-const ROOT = new URL('..', import.meta.url).pathname;
+const ROOT = fileURLToPath(new URL('..', import.meta.url));
 
 /** What each package may import from the others. */
 const ALLOWED: Record<string, string[]> = {
@@ -49,13 +51,21 @@ test('TypeScript and assembly agree on limits', async () => {
 });
 
 test('sample files are in canonical form', async () => {
-  const dir = join(ROOT, 'samples');
-  const files = (await readdir(dir, { recursive: true })).filter((f) => f.endsWith('.json') && !f.includes('build/'));
-  expect(files.length).toBeGreaterThan(0);
-  for (const file of files) {
-    const text = await readFile(join(dir, file), 'utf8');
-    expect(text, file).toBe(stringifyResource(JSON.parse(text)));
+  for (const dir of [join(ROOT, 'samples'), join(ROOT, 'tests/hardware-test')]) {
+    const files = (await readdir(dir, { recursive: true })).filter((f) => f.endsWith('.json') && !/\bbuild\b/.test(f));
+    expect(files.length).toBeGreaterThan(0);
+    for (const file of files) {
+      const text = await readFile(join(dir, file), 'utf8');
+      expect(text, file).toBe(stringifyResource(JSON.parse(text)));
+    }
   }
+});
+
+test('the app offers every sample, and versions agree', async () => {
+  const folders = (await readdir(join(ROOT, 'samples'))).filter((n) => !n.startsWith('.'));
+  expect(SAMPLES.map((s) => s.folder).sort()).toEqual(folders.sort());
+  const version = async (file: string) => (JSON.parse(await readFile(join(ROOT, file), 'utf8')) as { version: string }).version;
+  expect(await version('apps/desktop/package.json')).toBe(await version('package.json'));
 });
 
 test('malformed files are reported with their location', async () => {

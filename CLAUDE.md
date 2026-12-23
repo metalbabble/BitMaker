@@ -7,7 +7,7 @@ run directly by Node with no build step, plus a 6502 runtime assembled with ca65
 
 - `pnpm verify`: typecheck and all tests. Takes a few seconds; run it before saying work is done.
 - `pnpm vitest run tests/runtime.test.ts`: one test file.
-- `pnpm test:app`: builds the desktop app and drives it with its window hidden. Takes about 20 seconds;
+- `pnpm test:app`: builds the desktop app and drives it with its window hidden. Takes about 30 seconds;
   run it after changing `apps/desktop` or anything it uses. `BITMAKER_SHOTS=<folder>` keeps
   screenshots: look at them after changing the interface.
 - `pnpm test:mesen`: plays the samples in Mesen, if installed. Run it after changing boot, NMI, mapper
@@ -34,6 +34,9 @@ them as working.
 | Sound | `docs/specs/audio.md` |
 | Messages, status display, talking, saves | `docs/specs/text-and-saves.md` |
 | Desktop editor | `docs/specs/editor.md` |
+| Guide for game makers, shown in the app | `docs/guide` |
+| Real console test | `docs/hardware-test.md` |
+| Packages, signing, releases | `docs/releasing.md` |
 | How we test | `docs/specs/testing.md` |
 | Why things are this way | `docs/decisions.md` |
 | Order of work, current milestone | `docs/roadmap.md` |
@@ -59,6 +62,7 @@ them as working.
    always works. Never re-check hardware rules in the UI; show what `checkForNes` reports.
 9. **Permissive licences only** (MIT, BSD, zlib, Apache-2.0). No GPL code in the app or the
    runtime, because the runtime ships inside users' games.
+10. **Keep the guide true.** When a label, action, script function or limit changes, change `docs/guide` too.
 
 ## Conventions
 

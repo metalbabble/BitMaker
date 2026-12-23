@@ -1,4 +1,5 @@
 /** Saving, loading and renaming, as the editor uses them. */
+import { fileURLToPath } from 'node:url';
 import { mkdtemp, readdir, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -11,7 +12,7 @@ import { checkForNes, NES_COLORS } from '@bitmaker/target-nes';
 import { buildNesRom } from '@bitmaker/target-nes/node';
 import { object, project, room, script } from './helpers.ts';
 
-const SAMPLE = new URL('../samples/coin-quest', import.meta.url).pathname;
+const SAMPLE = fileURLToPath(new URL('../samples/coin-quest', import.meta.url));
 
 test('loading and saving the sample changes nothing', async () => {
   const files = await readProjectFiles(SAMPLE);

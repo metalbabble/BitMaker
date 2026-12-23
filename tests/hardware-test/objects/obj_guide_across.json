@@ -1,0 +1,23 @@
+{
+  "sprite": "spr_ball_0",
+  "tileCollision": false,
+  "blocksSteps": false,
+  "variables": [
+    {
+      "name": "way",
+      "type": "int",
+      "initial": 1
+    }
+  ],
+  "events": [
+    {
+      "on": "step",
+      "actions": [
+        {
+          "do": "script",
+          "code": "if (x > 760) { way = -1; }\nif (x < 130) { way = 1; }\nhspeed = way * 2;"
+        }
+      ]
+    }
+  ]
+}

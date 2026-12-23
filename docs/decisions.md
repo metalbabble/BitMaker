@@ -49,3 +49,10 @@ Newest last. To change one, add a new entry that says which it replaces.
     It adds a few hundredths of a second to a build.
 22. **Scripts cannot use an object's own variables.** They would mean different things in different objects.
     Parameters say what a script needs, and it stays one copy of code.
+23. **The runtime and generated code are 0BSD; the rest stays MIT.** Replaces the open question in 10. The runtime is
+    copied into every game, and nobody should owe a notice for a game they made. FamiStudio's engine keeps its own
+    terms, which only ask for a notice in copies of its source.
+24. **Releases are built on GitHub, from a mirror.** The home stays on Gitea, whose only runner is a Mac. GitHub lends
+    Windows, Linux and Intel Mac machines to public projects.
+25. **The guide is Markdown in `docs/guide`, shown in the app.** It works offline, reads well on a repository's page, and
+    always matches the version it came with.

@@ -14,6 +14,9 @@
 | `scrolling` | The background against the map on every frame; loading and unloading instances; grid steps |
 | `scrolling-samples` | Both scrolling samples, played to the end |
 | `scripts` | Loops, locals, scripts, random numbers, mirrored sprites, and code spread over banks |
+| `power-on` | Samples start the same with junk in every memory, as on a real console |
+| `hardware-test` | The game for real consoles reaches each screen and keeps its save |
+| `guide` | Every example in `docs/guide` compiles, and tutorials 2 and 3 are built from their own text and played |
 | `text` | Messages on every camera, questions, status display, talking, saves and damaged saves |
 | `sound` | Pitch, loudness and timing of music and effects; reading song files |
 | `editor-logic` | Undo, action lists, pixel tools, new resources |
@@ -30,19 +33,26 @@ by assembler label. Globals are `g_<name>`; instance fields are arrays indexed b
 
 ## App test
 
-`pnpm test:app` starts the real Electron app three times with hidden windows. One run makes a game from
+`pnpm test:app` starts the real Electron app four times with hidden windows. One run makes a game from
 nothing through the interface, plays it, saves it, then checks the saved game in the emulator. The
-second opens Coin Quest, and the third writes dialogue and a script in Lantern Isle, saves while playing and erases the save. Any console error fails the test.
+second opens the guide and Coin Quest, the third writes dialogue and a script in Lantern Isle, saves while playing and erases the save, and the fourth does what
+`docs/guide/1-first-game.md` says, step by step. Any console error fails the test.
 
 - `BITMAKER_SHOTS=<folder>` saves screenshots, including one at the moment of a failure.
+- `BITMAKER_GUIDE_SHOTS=1` takes the guide's pictures again.
 - `BITMAKER_APP=<full path of the executable>` tests a packaged app, with a PATH that has no cc65 on it.
 - Aim clicks at the middle of cells. The canvas size depends on the window.
+
+## Real console
+
+See [hardware-test.md](../hardware-test.md). `boot(project, frames, { junk: 1 })` starts a ROM with junk in memory.
 
 ## Second emulator
 
 jsnes runs in the tests, but Mesen is more accurate. Before finishing a milestone, or after changing
 boot, NMI, mapper, scrolling or message code, run `pnpm test:mesen`. It plays every sample in Mesen, without a
-window, and two of them again with enough extra code to fill several banks. It fails if video memory is written while the picture is drawn or a frame is dropped.
+window, and two of them again with enough extra code to fill several banks,
+then goes through the hardware test. It fails if video memory is written while the picture is drawn or a frame is dropped.
 
 `tests/mesen.ts` runs `Mesen --testrunner game.nes check.lua`; the script's `emu.stop(code)` becomes the
 exit code. Do not run Mesen with `--help`: it opens the app instead.
