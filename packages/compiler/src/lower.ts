@@ -47,5 +47,11 @@ export function lowerAction(action: Action, nested: (actions: Action[], branch: 
       return [call('alarm_set', number(action.alarm), parseExpression(action.frames))];
     case 'goto_room':
       return [call('room_goto', name(action.room))];
+    case 'play_music':
+      return [call('music_play', name(action.song))];
+    case 'stop_music':
+      return [call('music_stop')];
+    case 'play_sound':
+      return [call('sound_play', name(action.sound))];
   }
 }

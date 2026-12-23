@@ -3,10 +3,11 @@
  * Run with `pnpm test:app`. Set BITMAKER_SHOTS to a folder to keep screenshots.
  */
 import assert from 'node:assert/strict';
-import { cp, mkdtemp, rm } from 'node:fs/promises';
+import { cp, mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { compose } from '../../../tests/compose.ts';
 import { HeadlessNes } from '@bitmaker/emulator';
 import { loadProject } from '@bitmaker/format/node';
 import { buildNesRom } from '@bitmaker/target-nes/node';
@@ -83,6 +84,8 @@ const picture = (page: Page) =>
     return { hash, colors: colors.size };
   });
 
+const tune = compose({ title: 'Level One', instruments: [{ volume: [12, 8, 4] }], parts: [['C4:20 E4:20 G4:20', 0]] });
+
 async function makeGameFromNothing() {
   const dir = join(work, 'My Game');
   const { app, page, problems } = await launch('user-1');
@@ -124,6 +127,39 @@ async function makeGameFromNothing() {
     await page.getByLabel('Variable name').fill('score');
     await page.getByLabel('Variable name').press('Enter');
 
+    // A sound: start from a preset, then draw a rising pitch, which is one undo step
+    await button(page, 'Add sound').click();
+    await rename(page, 'sound', 'snd_gem');
+    await button(page, 'Coin').click();
+    await button(page, 'Stop').waitFor();
+    await button(page, 'Listen').waitFor();
+    const lane = page.getByTestId('lane-pitch');
+    const drawnBefore = await lane.getAttribute('aria-label');
+    const laneBox = (await lane.boundingBox())!;
+    await drag(page, 'lane-pitch', [4, laneBox.height - 6], [laneBox.width - 4, 10]);
+    const drawn = await lane.getAttribute('aria-label');
+    assert.match(drawn!, /^Pitch for each frame: [AB]#?1, .*, [FG]#?7$/);
+    await command(app, 'undo');
+    await page.waitForFunction((t) => document.querySelector('[data-testid=lane-pitch]')!.getAttribute('aria-label') === t, drawnBefore);
+    await command(app, 'redo');
+    await page.waitForFunction((t) => document.querySelector('[data-testid=lane-pitch]')!.getAttribute('aria-label') === t, drawn);
+    await shot(page, 'sound');
+
+    // A song: other files are refused with a reason, and a real export plays
+    const songFile = join(work, 'Level 1.s');
+    await writeFile(songFile, 'not a song');
+    await answerDialog(app, 'showOpenDialog', songFile);
+    await button(page, 'Import song').click();
+    await page.getByRole('alert').filter({ hasText: 'line 1 is not something FamiStudio exports' }).waitFor();
+    await button(page, 'Dismiss').click();
+    await writeFile(songFile, tune.source.join('\r\n'));
+    await button(page, 'Import song').click();
+    await page.getByRole('heading', { name: 'Level One' }).waitFor();
+    await button(page, 'Listen').click();
+    await page.waitForTimeout(300);
+    await shot(page, 'song');
+    await button(page, 'Stop').click();
+
     // Objects
     await button(page, 'Add object').click();
     await rename(page, 'object', 'obj_gem');
@@ -156,9 +192,11 @@ async function makeGameFromNothing() {
     await page.getByTestId('action-actions[0].then[0]').getByLabel('Add').check();
     await button(page, 'Destroy instance').dragTo(page.getByTestId('drop-actions[0]'));
     await page.getByLabel('Which').selectOption('other');
+    await button(page, 'Play sound').dragTo(page.getByTestId('drop-actions[0]'));
+    await page.getByLabel('Sound', { exact: true }).selectOption('snd_gem');
     // Move it after the If with the keyboard-friendly button
-    await page.getByTestId('action-actions[0]').getByRole('button', { name: 'Move down' }).click();
-    await page.getByTestId('action-actions[1]').getByText('Destroy instance').waitFor();
+    await page.getByTestId('action-actions[1]').getByRole('button', { name: 'Move down' }).click();
+    await page.getByTestId('action-actions[2]').getByText('Destroy instance').waitFor();
     await shot(page, 'object');
 
     // The room: a wall to stop at, a hero and two gems
@@ -211,6 +249,8 @@ async function makeGameFromNothing() {
   const { project, diagnostics } = await loadProject(dir);
   assert.deepEqual(diagnostics, []);
   assert.deepEqual(Object.keys(project!.objects), ['obj_hero', 'obj_jewel']);
+  assert.deepEqual(Object.keys(project!.sounds), ['snd_gem']);
+  assert.deepEqual(project!.songs, { song_level_1: tune });
   const { output } = await buildNesRom(project!, join(work, 'check'));
   const nes = new HeadlessNes(output!.rom, output!.symbols);
   nes.run(10);

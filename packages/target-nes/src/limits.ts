@@ -19,6 +19,10 @@ export const NES = {
   bankCount: 8,
   /** Banks 0-6 hold tile graphics and rooms; a room must fit in one bank. */
   roomBanks: 7,
+  /** Holds the sound engine, songs and effects, and no rooms, in games with sound. Must match runtime/bitmaker.inc. */
+  soundBank: 6,
+  /** Room kept for the sound engine with every feature on; tests/sound.test.ts checks it. */
+  soundEngineBytes: 3200,
   tileGraphicsBytes: 0x2000,
   /** Global variable space reserved in CPU RAM; see docs/specs/nes-runtime.md. */
   globalBytes: 256,

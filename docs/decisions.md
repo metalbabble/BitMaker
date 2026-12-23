@@ -32,3 +32,7 @@ Newest last. To change one, add a new entry that says which it replaces.
     possible later without changing the project format.
 14. **All cameras share one engine.** Fixed rooms use the same loading and drawing code, so there is one
     path to test.
+15. **Songs are parsed, not assembled as they come.** Imported files are the only assembly users share, and
+    ca65 can read other files. Accepting only data tables costs little, because that is all exports hold.
+16. **Engine, songs and effects share one bank.** NMI then needs one bank switch and the code bank stays
+    free. It limits a game to about 12.8 KB of sound.

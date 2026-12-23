@@ -6,7 +6,8 @@ You make sprites, tiles, objects and rooms, describe behaviour with events and a
 script language), and BitMaker compiles the lot into a `.nes` file for an emulator or a real console.
 
 **Status: early.** You can make and play scrolling games in the editor, from platformers to RPG
-overworlds. Sound and text are next; see the [roadmap](docs/roadmap.md).
+overworlds. Games have music from
+FamiStudio and sound effects. Text is next; see the [roadmap](docs/roadmap.md).
 
 ## Try it
 
@@ -39,4 +40,5 @@ There is also a command line: `pnpm bitmaker play samples/coin-quest` opens the 
 | `packages/cli` | The `bitmaker` command |
 | `apps/desktop` | The Electron editor |
 
-Start with [docs/architecture.md](docs/architecture.md). Released under the [MIT license](LICENSE).
+Start with [docs/architecture.md](docs/architecture.md). Released under the [MIT license](LICENSE). Games
+with sound include the FamiStudio sound engine, which has [its own permissive notice](packages/target-nes/runtime/famistudio/README.md).

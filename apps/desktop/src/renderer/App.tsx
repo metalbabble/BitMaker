@@ -8,6 +8,8 @@ import { ObjectEditor } from './editors/ObjectEditor.tsx';
 import { PalettesEditor } from './editors/PalettesEditor.tsx';
 import { RoomEditor } from './editors/RoomEditor.tsx';
 import { SettingsEditor } from './editors/SettingsEditor.tsx';
+import { SongEditor } from './editors/SongEditor.tsx';
+import { SoundEditor } from './editors/SoundEditor.tsx';
 import { SpriteEditor } from './editors/SpriteEditor.tsx';
 import { TilesetEditor } from './editors/TilesetEditor.tsx';
 import { PlayWindow } from './play/PlayWindow.tsx';
@@ -260,5 +262,9 @@ function Editor({ tab, project, diagnostics, focusEvent }: { tab: Tab; project: 
       return <ObjectEditor project={project} name={tab.name} diagnostics={diagnostics} focusEvent={focusEvent} />;
     case 'rooms':
       return <RoomEditor project={project} name={tab.name} />;
+    case 'songs':
+      return <SongEditor project={project} name={tab.name} />;
+    case 'sounds':
+      return <SoundEditor project={project} name={tab.name} />;
   }
 }

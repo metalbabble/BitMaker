@@ -1,12 +1,12 @@
-import type { Diagnostic } from '@bitmaker/format';
+import { RESOURCE_FOLDERS, type Diagnostic, type ResourceFolder } from '@bitmaker/format';
 import type { Budget } from '@bitmaker/target-nes';
 import { store, type Tab } from './store.ts';
 
 /** Which editor a problem belongs to. */
 export function tabFor(d: Diagnostic): Tab {
   const [file = '', rest = ''] = d.where.split('#');
-  const resource = /^(sprites|tilesets|objects|rooms)\/(.+)\.json$/.exec(file);
-  if (resource) return { kind: resource[1] as 'sprites', name: resource[2]! };
+  const [folder, name] = file.replace(/\.json$/, '').split('/');
+  if (name && RESOURCE_FOLDERS.includes(folder as ResourceFolder)) return { kind: folder as ResourceFolder, name };
   return rest.startsWith('palettes') ? { kind: 'palettes' } : { kind: 'settings' };
 }
 

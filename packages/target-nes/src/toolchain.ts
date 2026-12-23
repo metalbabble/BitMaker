@@ -37,17 +37,24 @@ export interface LinkedRom {
   segments: Record<string, number>;
 }
 
-/** Assembles generated code with the runtime. Intermediate files stay in `workDir`. */
-export async function assemble(asm: string, workDir: string, toolchain: Toolchain = {}): Promise<LinkedRom> {
+/**
+ * Assembles generated code with the runtime. Intermediate files stay in `workDir`.
+ * `sound` configures the sound engine, which is left out when it is null.
+ */
+export async function assemble(asm: string, sound: string | null, workDir: string, toolchain: Toolchain = {}): Promise<LinkedRom> {
   const cc65 = toolchain.cc65Dir ?? process.env['BITMAKER_CC65'];
   const runtime = toolchain.runtimeDir ?? fileURLToPath(new URL('../runtime/', import.meta.url));
   await mkdir(workDir, { recursive: true });
   const at = (file: string) => join(workDir, file);
   await writeFile(at('game.s'), asm);
   await writeFile(at('nes.cfg'), linkerConfig());
+  if (sound !== null) await writeFile(at('sound_features.inc'), sound);
 
-  const sources = [...RUNTIME_SOURCES.map((n) => [n, join(runtime, `${n}.s`)] as const), ['game', at('game.s')] as const];
-  await Promise.all(sources.map(([name, path]) => invoke(cc65, 'ca65', ['-g', '-I', runtime, '-o', at(`${name}.o`), path])));
+  const names = sound === null ? RUNTIME_SOURCES : [...RUNTIME_SOURCES, 'sound'];
+  const engine = join(runtime, 'famistudio');
+  const options = ['-g', '-I', runtime, '-I', workDir, '--bin-include-dir', engine, ...(sound === null ? [] : ['-D', 'SOUND'])];
+  const sources = [...names.map((n) => [n, join(runtime, `${n}.s`)] as const), ['game', at('game.s')] as const];
+  await Promise.all(sources.map(([name, path]) => invoke(cc65, 'ca65', [...options, '-o', at(`${name}.o`), path])));
   await invoke(cc65, 'ld65', [
     ...['-C', at('nes.cfg'), '-o', at('game.nes'), '-m', at('game.map'), '-Ln', at('game.lbl'), '--dbgfile', at('game.dbg')],
     ...sources.map(([name]) => at(`${name}.o`)),

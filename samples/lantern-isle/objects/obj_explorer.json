@@ -4,6 +4,15 @@
   "variables": [],
   "events": [
     {
+      "on": "create",
+      "actions": [
+        {
+          "do": "play_music",
+          "song": "song_cave"
+        }
+      ]
+    },
+    {
       "on": "button_held",
       "button": "left",
       "actions": [
@@ -66,6 +75,10 @@
       "on": "collision",
       "with": "obj_lantern",
       "actions": [
+        {
+          "do": "play_sound",
+          "sound": "snd_lantern"
+        },
         {
           "do": "set_variable",
           "variable": "global.lantern",

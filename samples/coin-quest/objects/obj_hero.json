@@ -7,6 +7,10 @@
       "on": "create",
       "actions": [
         {
+          "do": "play_music",
+          "song": "song_garden"
+        },
+        {
           "do": "set_variable",
           "variable": "global.coins_left",
           "value": "0"
@@ -31,6 +35,10 @@
       "on": "collision",
       "with": "obj_coin",
       "actions": [
+        {
+          "do": "play_sound",
+          "sound": "snd_coin"
+        },
         {
           "do": "destroy_instance",
           "target": "other"
@@ -63,6 +71,10 @@
       "on": "collision",
       "with": "obj_slime",
       "actions": [
+        {
+          "do": "play_sound",
+          "sound": "snd_hurt"
+        },
         {
           "do": "set_variable",
           "variable": "global.score",

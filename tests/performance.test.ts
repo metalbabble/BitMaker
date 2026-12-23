@@ -1,4 +1,5 @@
 import { expect, test } from 'vitest';
+import { compose } from './compose.ts';
 import { boot, object, project, room, script } from './helpers.ts';
 
 /** Frames of game logic completed in 100 video frames. */
@@ -32,10 +33,20 @@ test.concurrent('12 moving, wall-checking 16x16 objects run at full speed', asyn
   expect(await speed(12, true)).toBe(100);
 });
 
-test.concurrent('8 moving, wall-checking objects run at full speed while the room scrolls', async () => {
+/** Every channel starts a note every few frames, which is busier than most music. */
+const song_busy = compose({
+  title: 'Busy',
+  instruments: [{ volume: [15, 12, 9, 6], arpeggio: [0, 4, 7] }],
+  parts: [['C4:4 E4:4', 0], ['G4:3 A4:3', 0], ['C3:5 G3:5', 0], ['4:2 9:2', 0]],
+});
+
+test.concurrent.each([
+  [8, false],
+  [7, true],
+])('%i moving, wall-checking objects run at full speed while the room scrolls (music: %s)', async (count, music) => {
   const p = project({
     objects: {
-      obj_hero: object({ sprite: 'spr_big', tileCollision: true, events: [{ on: 'create', actions: script('hspeed = 3;') }] }),
+      obj_hero: object({ sprite: 'spr_big', tileCollision: true, events: [{ on: 'create', actions: script(`hspeed = 3; ${music ? 'music_play(song_busy);' : ''}`) }] }),
       obj_mover: object({
         sprite: 'spr_big',
         tileCollision: true,
@@ -47,13 +58,14 @@ test.concurrent('8 moving, wall-checking objects run at full speed while the roo
       }),
     },
   });
+  if (music) p.songs = { song_busy };
   const base = room([]);
   p.rooms['room_a'] = {
     ...{ ...base, camera: 'horizontal', follow: 'obj_hero', width: 60 },
     tiles: base.tiles.map((_, y) => Array.from({ length: 60 }, () => (y === 0 || y === 14 ? 1 : 0))),
     instances: [
       { object: 'obj_hero', x: 32, y: 100 },
-      ...Array.from({ length: 7 }, (_, i) => ({ object: 'obj_mover', x: 20 + i * 24, y: 30 + i * 20 })),
+      ...Array.from({ length: count - 1 }, (_, i) => ({ object: 'obj_mover', x: 20 + i * 24, y: 30 + i * 20 })),
       // Far instances that must be checked every frame.
       ...Array.from({ length: 60 }, () => ({ object: 'obj_mover', x: 900, y: 100 })),
     ],

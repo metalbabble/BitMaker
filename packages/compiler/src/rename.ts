@@ -1,14 +1,17 @@
 /** Renames that also update every reference, including names inside script text. */
-import type { Action, GameEvent, Project, Variable } from '@bitmaker/format';
+import type { Action, GameEvent, Project, ResourceFolder, Variable } from '@bitmaker/format';
 import type { Expr, Pos, Stmt } from './ast.ts';
 import { parseExpression, parseScript, ScriptError } from './parser.ts';
 
 export type Rename = { from: string; to: string } & (
-  | { kind: 'sprites' | 'tilesets' | 'objects' | 'rooms' | 'global' }
+  | { kind: ResourceFolder | 'global' }
   | { kind: 'variable'; object: string }
 );
 
-type Role = 'objects' | 'rooms' | 'self' | 'other' | 'global';
+type Role = 'objects' | 'rooms' | 'songs' | 'sounds' | 'self' | 'other' | 'global';
+
+/** Calls whose first argument names a resource. */
+const RESOURCE_CALLS: Record<string, Role> = { room_goto: 'rooms', music_play: 'songs', sound_play: 'sounds' };
 
 interface Occurrence {
   role: Role;
@@ -30,7 +33,7 @@ function inExpression(e: Expr, out: Occurrence[]): void {
       break;
     case 'call':
       e.args.forEach((arg, i) => {
-        const role = e.name === 'instance_create' && i === 2 ? 'objects' : e.name === 'room_goto' ? 'rooms' : null;
+        const role = e.name === 'instance_create' && i === 2 ? 'objects' : (RESOURCE_CALLS[e.name] ?? null);
         if (role && arg.kind === 'name') out.push({ role, name: arg.name, pos: arg.namePos });
         else inExpression(arg, out);
       });
@@ -101,7 +104,12 @@ function renameInAction(action: Action, role: Role, from: string, to: string): A
       return { ...action, frames: expression(action.frames) };
     case 'goto_room':
       return { ...action, room: resource(action.room, 'rooms') };
+    case 'play_music':
+      return { ...action, song: resource(action.song, 'songs') };
+    case 'play_sound':
+      return { ...action, sound: resource(action.sound, 'sounds') };
     case 'destroy_instance':
+    case 'stop_music':
     case 'grid_move':
       return action;
   }
@@ -150,6 +158,10 @@ export function renameInProject(project: Project, rename: Rename): Project {
         rooms: renameKey(project.rooms, from, to),
         objects: inEvents(() => 'rooms'),
       };
+    case 'songs':
+      return { ...project, songs: renameKey(project.songs, from, to), objects: inEvents(() => 'songs') };
+    case 'sounds':
+      return { ...project, sounds: renameKey(project.sounds, from, to), objects: inEvents(() => 'sounds') };
     case 'objects': {
       const objects = mapValues(inEvents(() => 'objects'), (o) => ({
         ...o,

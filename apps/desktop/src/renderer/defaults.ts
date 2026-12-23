@@ -1,9 +1,11 @@
 import {
   FORMAT_VERSION,
+  RESOURCE_FOLDERS,
   type GameObject,
   type Project,
   type ResourceFolder,
   type Room,
+  type Sound,
   type Sprite,
   type Tileset,
 } from '@bitmaker/format';
@@ -64,6 +66,8 @@ export function newProject(name: string): Project {
     tilesets: { ts_start: starterTileset() },
     objects: {},
     rooms: { room_start: emptyRoom('ts_start') },
+    songs: {},
+    sounds: {},
   };
 }
 
@@ -72,33 +76,44 @@ export const FOLDER_INFO: Record<ResourceFolder, { title: string; one: string; p
   tilesets: { title: 'Tilesets', one: 'tileset', prefix: 'ts_' },
   objects: { title: 'Objects', one: 'object', prefix: 'obj_' },
   rooms: { title: 'Rooms', one: 'room', prefix: 'room_' },
+  songs: { title: 'Music', one: 'song', prefix: 'song_' },
+  sounds: { title: 'Sounds', one: 'sound', prefix: 'snd_' },
 };
 
 export const allNames = (p: Project): string[] =>
-  [p.sprites, p.tilesets, p.objects, p.rooms].flatMap((r) => Object.keys(r));
+  RESOURCE_FOLDERS.flatMap((folder) => Object.keys(p[folder]));
 
 export function freeName(taken: readonly string[], base: string): string {
   for (let i = 1; ; i++) if (!taken.includes(`${base}${i}`)) return `${base}${i}`;
 }
 
+/** Adds a resource, keeping names in order. */
+export function putResource<K extends ResourceFolder>(p: Project, kind: K, name: string, value: Project[K][string]): Project {
+  const entries = [...Object.entries(p[kind]), [name, value] as const].sort(([a], [b]) => (a < b ? -1 : 1));
+  return { ...p, [kind]: Object.fromEntries(entries) };
+}
+
+/** Adds a copy, or a blank resource. Songs cannot be blank: they are imported. */
 export function addResource(p: Project, kind: ResourceFolder, name: string, copyOf?: string): Project {
-  const add = <T>(record: Record<string, T>, value: T) =>
-    Object.fromEntries([...Object.entries(record), [name, value] as const].sort(([a], [b]) => (a < b ? -1 : 1)));
-  const source = copyOf === undefined ? undefined : p[kind][copyOf];
+  if (copyOf !== undefined) return putResource(p, kind, name, p[kind][copyOf]!);
   switch (kind) {
     case 'sprites': {
       const blank: Sprite = { width: 16, height: 16, palette: 0, frameDuration: 8, frames: [blankPixels(16, 16)] };
-      return { ...p, sprites: add(p.sprites, (source as Sprite | undefined) ?? blank) };
+      return putResource(p, kind, name, blank);
     }
     case 'tilesets':
-      return { ...p, tilesets: add(p.tilesets, (source as Tileset | undefined) ?? starterTileset()) };
+      return putResource(p, kind, name, starterTileset());
     case 'objects': {
       const blank: GameObject = { sprite: null, tileCollision: false, variables: [], events: [] };
-      return { ...p, objects: add(p.objects, (source as GameObject | undefined) ?? blank) };
+      return putResource(p, kind, name, blank);
     }
-    case 'rooms': {
-      const blank = emptyRoom(Object.keys(p.tilesets)[0] ?? '');
-      return { ...p, rooms: add(p.rooms, (source as Room | undefined) ?? blank) };
+    case 'rooms':
+      return putResource(p, kind, name, emptyRoom(Object.keys(p.tilesets)[0] ?? ''));
+    case 'sounds': {
+      const blip: Sound = { channel: 'pulse', pitch: Array(12).fill(72), volume: [14, 14, 13, 12, 11, 10, 8, 7, 5, 4, 2, 1], tone: Array(12).fill(2) };
+      return putResource(p, kind, name, blip);
     }
+    case 'songs':
+      throw new Error('songs are imported, not created');
   }
 }

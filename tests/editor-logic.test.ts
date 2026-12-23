@@ -4,8 +4,11 @@ import type { Action } from '@bitmaker/format';
 import { checkForNes } from '@bitmaker/target-nes';
 import { insertAction, moveAction, removeAction, type Path } from '../apps/desktop/src/renderer/actionTree.ts';
 import { ACTIONS } from '../apps/desktop/src/renderer/actions.ts';
-import { addResource, newProject } from '../apps/desktop/src/renderer/defaults.ts';
+import { addResource, newProject, putResource } from '../apps/desktop/src/renderer/defaults.ts';
 import { clearRect, copyRect, floodArea, line, paste, resize, setPixels, shift } from '../apps/desktop/src/renderer/pixels.ts';
+import { songFromText, songName } from '../apps/desktop/src/renderer/songs.ts';
+import { drawLine, noteName, PRESETS, setChannel, setLength } from '../apps/desktop/src/renderer/sounds.ts';
+import { compose } from './compose.ts';
 import { editResource, Store, store } from '../apps/desktop/src/renderer/store.ts';
 
 test('a new project, and every kind of new resource, builds cleanly', () => {
@@ -15,6 +18,8 @@ test('a new project, and every kind of new resource, builds cleanly', () => {
   p = addResource(p, 'tilesets', 'ts_a');
   p = addResource(p, 'objects', 'obj_a');
   p = addResource(p, 'rooms', 'room_a');
+  p = addResource(p, 'sounds', 'snd_a');
+  p = putResource(p, 'songs', 'song_a', songFromText(compose({ title: 'A', instruments: [{ volume: [9] }], parts: [['C4:9', 0]] }).source.join('\r\n')));
   const actions = Object.values(ACTIONS).map((info) => info.create(p) as Action);
   p.objects['obj_a'] = { ...p.objects['obj_a']!, events: [{ on: 'step', actions }] };
   expect(checkForNes(p).diagnostics).toEqual([]);
@@ -122,4 +127,46 @@ test('changing camera gives a legal size and something to follow, and cutting a 
   expect(wide.tiles).toHaveLength(20);
   expect(wide.tiles[2]!.slice(2, 5)).toEqual([0, 1, 0]);
   expect(resizeRoom(wide, 40, 2).instances).toEqual([room.instances[0]]);
+});
+
+test('every sound preset is one the console can play, on either channel and at any length', () => {
+  for (const { name, sound } of PRESETS) {
+    const p = newProject('Test');
+    const other = setChannel(sound, sound.channel === 'pulse' ? 'noise' : 'pulse');
+    p.sounds = { snd_a: sound, snd_b: other, snd_c: setLength(sound, 120), snd_d: setLength(sound, 1) };
+    expect(checkForNes(p).diagnostics, name).toEqual([]);
+  }
+});
+
+test('drawing a sound fills in the frames between two points', () => {
+  const flat = [0, 0, 0, 0, 0];
+  expect(drawLine(flat, { frame: 1, value: 2 }, { frame: 3, value: 6 })).toEqual([0, 2, 4, 6, 0]);
+  expect(drawLine(flat, { frame: 3, value: 6 }, { frame: 1, value: 2 })).toEqual([0, 2, 4, 6, 0]);
+  expect(drawLine(flat, { frame: 2, value: 0 }, { frame: 2, value: 0 })).toBe(flat);
+  expect([60, 69, 33].map(noteName)).toEqual(['C4', 'A4', 'A1']);
+});
+
+test('imported songs get usable names, and other files are refused', () => {
+  expect(songName('Level 1 (final).s', [])).toBe('song_level_1_final');
+  expect(songName('song_boss.s', ['song_boss'])).toBe('song_boss_1');
+  expect(songName('曲.s', [])).toBe('song_new');
+  expect(() => songFromText('int main() {}')).toThrow(/FamiStudio/);
+});
+
+test('renaming songs and sounds updates actions and scripts', () => {
+  const s = new Store();
+  let p = addResource(addResource(newProject('Test'), 'sounds', 'snd_a'), 'objects', 'obj_a');
+  p = putResource(p, 'songs', 'song_a', compose({ title: 'A', instruments: [{ volume: [9] }], parts: [['C4:9', 0]] }));
+  const actions: Action[] = [{ do: 'play_music', song: 'song_a' }, { do: 'play_sound', sound: 'snd_a' }, say('music_play(song_a); sound_play(snd_a);')];
+  p.objects['obj_a'] = { ...p.objects['obj_a']!, events: [{ on: 'create', actions }] };
+  s.load('/x', p, true);
+  s.rename({ kind: 'songs', from: 'song_a', to: 'song_b' });
+  s.rename({ kind: 'sounds', from: 'snd_a', to: 'snd_b' });
+  const after = s.get()!.project;
+  expect(after.objects['obj_a']!.events[0]!.actions).toEqual([
+    { do: 'play_music', song: 'song_b' },
+    { do: 'play_sound', sound: 'snd_b' },
+    say('music_play(song_b); sound_play(snd_b);'),
+  ]);
+  expect(checkForNes(after).diagnostics).toEqual([]);
 });

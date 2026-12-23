@@ -10,11 +10,20 @@
   ],
   "events": [
     {
+      "on": "create",
+      "actions": [
+        {
+          "do": "play_music",
+          "song": "song_sky"
+        }
+      ]
+    },
+    {
       "on": "step",
       "actions": [
         {
           "do": "script",
-          "code": "hspeed = 0;\nif (button_held(btn_left) && x > 0) { hspeed = -1.5; }\nif (button_held(btn_right)) { hspeed = 1.5; }\n\non_ground = 0;\nif (vspeed >= 0 && (tile_solid(x + 1, y + 16) || tile_solid(x + 14, y + 16))) { on_ground = 1; }\nif (on_ground && button_pressed(btn_a)) { vspeed = -5.5; }\n// Letting go early makes a shorter jump.\nif (button_released(btn_a) && vspeed < -2) { vspeed = -2; }\nvspeed += 0.25;\nif (vspeed > 5) { vspeed = 5; }\n\nif (y > 240) { room_goto(room_hills); }"
+          "code": "hspeed = 0;\nif (button_held(btn_left) && x > 0) { hspeed = -1.5; }\nif (button_held(btn_right)) { hspeed = 1.5; }\n\non_ground = 0;\nif (vspeed >= 0 && (tile_solid(x + 1, y + 16) || tile_solid(x + 14, y + 16))) { on_ground = 1; }\nif (on_ground && button_pressed(btn_a)) { vspeed = -5.5; sound_play(snd_jump); }\n// Letting go early makes a shorter jump.\nif (button_released(btn_a) && vspeed < -2) { vspeed = -2; }\nvspeed += 0.25;\nif (vspeed > 5) { vspeed = 5; }\n\nif (y > 240) { room_goto(room_hills); }"
         }
       ]
     },
@@ -22,6 +31,10 @@
       "on": "collision",
       "with": "obj_coin",
       "actions": [
+        {
+          "do": "play_sound",
+          "sound": "snd_coin"
+        },
         {
           "do": "set_variable",
           "variable": "global.coins",
@@ -39,6 +52,10 @@
       "with": "obj_flag",
       "actions": [
         {
+          "do": "play_sound",
+          "sound": "snd_flag"
+        },
+        {
           "do": "goto_room",
           "room": "room_tower"
         }
@@ -53,6 +70,10 @@
           "condition": "vspeed > 0.5",
           "then": [
             {
+              "do": "play_sound",
+              "sound": "snd_stomp"
+            },
+            {
               "do": "destroy_instance",
               "target": "other"
             },
@@ -63,6 +84,10 @@
             }
           ],
           "else": [
+            {
+              "do": "play_sound",
+              "sound": "snd_hurt"
+            },
             {
               "do": "goto_room",
               "room": "room_hills"

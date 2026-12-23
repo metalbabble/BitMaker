@@ -11,9 +11,9 @@ export interface BuildResult {
 }
 
 export async function buildNesRom(project: Project, workDir: string, toolchain: Toolchain = {}): Promise<BuildResult> {
-  const { asm, diagnostics, budgets } = checkForNes(project);
+  const { asm, sound, diagnostics, budgets } = checkForNes(project);
   if (asm === null) return { output: null, diagnostics, budgets };
-  const output = await assemble(asm, workDir, toolchain);
+  const output = await assemble(asm, sound, workDir, toolchain);
   const { CODE = 0, RODATA = 0 } = output.segments;
   budgets.push({ id: 'prg-code', label: 'Code bank', used: CODE + RODATA, limit: NES.bankBytes, unit: 'bytes' });
   return { output, diagnostics, budgets };

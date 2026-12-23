@@ -1,12 +1,12 @@
 import type { z } from 'zod';
 import type { Diagnostic } from './diagnostics.ts';
-import { GameObject, Identifier, ProjectFile, Room, Sprite, Tileset, type Project } from './schema.ts';
+import { GameObject, Identifier, ProjectFile, Room, Song, Sound, Sprite, Tileset, type Project } from './schema.ts';
 import { stringifyResource } from './stringify.ts';
 
 /** File contents by path relative to the project folder, such as `sprites/spr_hero.json`. */
 export type ProjectFiles = Record<string, string>;
 
-export const RESOURCE_FOLDERS = ['sprites', 'tilesets', 'objects', 'rooms'] as const;
+export const RESOURCE_FOLDERS = ['sprites', 'tilesets', 'objects', 'rooms', 'songs', 'sounds'] as const;
 export type ResourceFolder = (typeof RESOURCE_FOLDERS)[number];
 
 export interface LoadResult {
@@ -62,16 +62,18 @@ export function parseProject(files: ProjectFiles): LoadResult {
   const tilesets = readFolder('tilesets', Tileset);
   const objects = readFolder('objects', GameObject);
   const rooms = readFolder('rooms', Room);
+  const songs = readFolder('songs', Song);
+  const sounds = readFolder('sounds', Sound);
 
   if (file === null || diagnostics.length > 0) return { project: null, diagnostics };
-  return { project: { ...file, sprites, tilesets, objects, rooms }, diagnostics };
+  return { project: { ...file, sprites, tilesets, objects, rooms, songs, sounds }, diagnostics };
 }
 
 /** The opposite of `parseProject`, in canonical form. */
 export function serializeProject(project: Project): ProjectFiles {
-  const { sprites, tilesets, objects, rooms, ...file } = project;
+  const { sprites, tilesets, objects, rooms, songs, sounds, ...file } = project;
   const files: ProjectFiles = { 'project.json': stringifyResource(file) };
-  for (const [folder, resources] of Object.entries({ sprites, tilesets, objects, rooms })) {
+  for (const [folder, resources] of Object.entries({ sprites, tilesets, objects, rooms, songs, sounds })) {
     for (const [name, value] of Object.entries(resources)) files[`${folder}/${name}.json`] = stringifyResource(value);
   }
   return files;

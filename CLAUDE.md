@@ -64,5 +64,7 @@ them as working.
 - Only erasable TypeScript: no enums, namespaces or constructor parameter properties.
 - Relative imports end in `.ts`. Packages import each other as `@bitmaker/<name>`.
 - `apps/desktop/src/main` must not await `app.whenReady()` at the top level: the app never starts.
+- `packages/target-nes/runtime/famistudio` is third-party and stays unmodified; its README says how to
+  update it. Only NMI may call it.
 - Assembly: X holds the current instance in event code; document which registers a routine keeps.
 - Decisions that are hard to reverse get an entry in `docs/decisions.md`.

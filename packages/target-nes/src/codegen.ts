@@ -8,6 +8,7 @@ import type { IrCondition, IrExpr, IrStmt, Program, Ref } from '@bitmaker/compil
 import type { Button, Camera, Diagnostic, Direction, Project, Variable, VariableType } from '@bitmaker/format';
 import { encodePalettes, type Graphics } from './graphics.ts';
 import { NES } from './limits.ts';
+import { effectNumbers, encodeSounds, hasSound, SOUND_CHANNELS } from './sound.ts';
 
 const PAD_BITS: Record<Button, number> = { a: 128, b: 64, select: 32, start: 16, up: 8, down: 4, left: 2, right: 1 };
 const PAD_REGISTER = { held: 'pad', pressed: 'pad_pressed', released: 'pad_released' } as const;
@@ -46,10 +47,12 @@ function layOut(variables: Variable[]): { offsets: Record<string, number>; size:
 class EventWriter {
   private readonly lines: string[];
   private readonly layout: Layout;
-  private readonly numbers: { objects: Map<string, number>; rooms: Map<string, number> };
+  private readonly numbers: Record<'objects' | 'rooms' | 'songs' | 'sounds', Map<string, number>>;
+  private readonly project: Project;
   private labels = 0;
 
-  constructor(lines: string[], layout: Layout, numbers: EventWriter['numbers']) {
+  constructor(lines: string[], layout: Layout, numbers: EventWriter['numbers'], project: Project) {
+    this.project = project;
     this.lines = lines;
     this.layout = layout;
     this.numbers = numbers;
@@ -129,6 +132,15 @@ class EventWriter {
       case 'room':
         this.emit(`lda #${this.numbers.rooms.get(s.room)}`, 'sta room_next');
         break;
+      case 'music':
+        if (s.song === null) this.emit('jsr music_stop');
+        else this.emit(`lda #${this.numbers.songs.get(s.song)}`, 'jsr music_play');
+        break;
+      case 'sound': {
+        const channel = SOUND_CHANNELS.indexOf(this.project.sounds[s.sound]!.channel);
+        this.emit(`lda #${this.numbers.sounds.get(s.sound)}`, `sta sound_request+${channel}`);
+        break;
+      }
     }
   }
 
@@ -276,8 +288,8 @@ function subPixel(ref: Ref): string | null {
 }
 
 /** Puts each room in the first bank with space, largest rooms first. */
-function packBanks(sizes: number[]): { banks: number[]; homeless: number | null } {
-  const free = new Array<number>(NES.roomBanks).fill(NES.bankBytes);
+function packBanks(sizes: number[], roomBanks: number): { banks: number[]; homeless: number | null } {
+  const free = new Array<number>(roomBanks).fill(NES.bankBytes);
   free[0]! -= NES.tileGraphicsBytes;
   const banks = sizes.map(() => 0);
   let homeless: number | null = null;
@@ -300,6 +312,7 @@ export interface GeneratedCode {
   largestObject: number;
   /** Bytes used by tile graphics and rooms. */
   dataBytes: number;
+  roomBanks: number;
 }
 
 export function generate(project: Project, program: Program, graphics: Graphics): GeneratedCode {
@@ -325,6 +338,9 @@ export function generate(project: Project, program: Program, graphics: Graphics)
   const objects = new Map(program.objects.map((o, i) => [o.name, i + 1]));
   const roomNames = Object.keys(project.rooms);
   const rooms = new Map(roomNames.map((name, i) => [name, i]));
+  // Songs and sounds also start at 1, because 0 means nothing was asked for.
+  const songs = effectNumbers(project.songs);
+  const sounds = effectNumbers(project.sounds);
   const spriteNumber = new Map(graphics.sprites.map((s, i) => [s.name, i + 1]));
 
   const table = (name: string, values: (string | number)[]) => {
@@ -340,7 +356,7 @@ export function generate(project: Project, program: Program, graphics: Graphics)
   for (const v of project.globals) lines.push(`g_${v.name}: .res ${sizeOf(v.type)}`, `.export g_${v.name}`);
 
   lines.push('', '.segment "CODE"');
-  const writer = new EventWriter(lines, layout, { objects, rooms });
+  const writer = new EventWriter(lines, layout, { objects, rooms, songs, sounds }, project);
   writer.routine(
     'game_init',
     project.globals.map((v) => ({
@@ -434,17 +450,21 @@ export function generate(project: Project, program: Program, graphics: Graphics)
       ...placed.map((i) => i.y >> 8),
     ];
   });
-  const { banks, homeless } = packBanks(encodedRooms.map((r) => r.length));
+  const roomBanks = hasSound(project) ? NES.soundBank : NES.roomBanks;
+  const { banks, homeless } = packBanks(encodedRooms.map((r) => r.length), roomBanks);
   if (homeless !== null) {
     const message = 'the rooms do not fit in the cartridge; make some smaller or remove some';
     diagnostics.push({ severity: 'error', code: 'too-much-data', where: `rooms/${roomNames[homeless]}.json`, message });
   }
-  pointers('room', roomNames.map((name) => `room_${name}`));
+  // Two underscores keep a room named 'lo' apart from the table of low bytes.
+  pointers('room', roomNames.map((name) => `room__${name}`));
   table('room_bank', banks);
   roomNames.forEach((name, i) => {
     lines.push('', `.segment "ROOMS${banks[i]}"`);
-    table(`room_${name}`, encodedRooms[i]!);
+    table(`room__${name}`, encodedRooms[i]!);
   });
+
+  if (hasSound(project)) lines.push('', '.segment "SOUND"', ...encodeSounds(project));
 
   lines.push('', '.segment "TILES"');
   table('chr_data', [...graphics.chr]);
@@ -454,6 +474,7 @@ export function generate(project: Project, program: Program, graphics: Graphics)
     diagnostics,
     globalBytes: layout.globalBytes,
     largestObject: layout.largestObject,
+    roomBanks,
     dataBytes: NES.tileGraphicsBytes + encodedRooms.reduce((sum, r) => sum + r.length, 0),
   };
 }

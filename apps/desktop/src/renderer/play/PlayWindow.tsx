@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { HeadlessNes, SCREEN, type PadButton } from '@bitmaker/emulator';
+import { AudioOut } from './audio.ts';
 
 const KEYS: Record<string, PadButton> = {
   ArrowUp: 'up',
@@ -34,6 +35,8 @@ export function PlayWindow({ rom, onClose }: { rom: Uint8Array; onClose: () => v
   const dialog = useRef<HTMLDialogElement>(null);
   const canvas = useRef<HTMLCanvasElement>(null);
   const [run, setRun] = useState(0);
+  const [muted, setMuted] = useState(false);
+  const audio = useRef<AudioOut | null>(null);
   const [crash, setCrash] = useState<string | null>(null);
 
   useEffect(() => {
@@ -44,7 +47,10 @@ export function PlayWindow({ rom, onClose }: { rom: Uint8Array; onClose: () => v
 
   useEffect(() => {
     setCrash(null);
-    const nes = new HeadlessNes(rom, {}, { hideEdges: true });
+    const speaker = new AudioOut();
+    audio.current = speaker;
+    speaker.muted = muted;
+    const nes = new HeadlessNes(rom, {}, { hideEdges: true, sound: speaker.sound });
     const context = canvas.current!.getContext('2d')!;
     const image = context.createImageData(SCREEN.width, SCREEN.height);
     const out = new Uint32Array(image.data.buffer);
@@ -77,6 +83,7 @@ export function PlayWindow({ rom, onClose }: { rom: Uint8Array; onClose: () => v
       try {
         while (owed >= FRAME_MS) {
           nes.run(1);
+          speaker.flush();
           owed -= FRAME_MS;
         }
       } catch (e) {
@@ -99,8 +106,13 @@ export function PlayWindow({ rom, onClose }: { rom: Uint8Array; onClose: () => v
       removeEventListener('keydown', onKey);
       removeEventListener('keyup', onKey);
       removeEventListener('blur', release);
+      speaker.close();
     };
   }, [rom, run]);
+
+  useEffect(() => {
+    if (audio.current) audio.current.muted = muted;
+  }, [muted]);
 
   return (
     <dialog ref={dialog} className="play" aria-label="Play" onClose={onClose}>
@@ -110,6 +122,9 @@ export function PlayWindow({ rom, onClose }: { rom: Uint8Array; onClose: () => v
         <span>
           <kbd>↑↓←→</kbd> Move <kbd>X</kbd> A <kbd>Z</kbd> B <kbd>Enter</kbd> Start <kbd>Shift</kbd> Select
         </span>
+        <button tabIndex={-1} aria-pressed={muted} onMouseDown={(e) => e.preventDefault()} onClick={() => setMuted((m) => !m)}>
+          Mute
+        </button>
         <button tabIndex={-1} onMouseDown={(e) => e.preventDefault()} onClick={() => setRun((r) => r + 1)}>
           Restart
         </button>

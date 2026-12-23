@@ -47,6 +47,9 @@ step in the frame it was created.
 | `script` | The code itself |
 | `set_motion` | `hspeed = ...; vspeed = ...;` |
 | `grid_move` | `grid_move(dir_left, 1);` |
+| `play_music` | `music_play(song_level);` |
+| `stop_music` | `music_stop();` |
+| `play_sound` | `sound_play(snd_jump);` |
 | `create_instance` | `instance_create(x, y, object);` |
 | `destroy_instance` | `instance_destroy();` or `instance_destroy(other);` |
 | `set_alarm` | `alarm_set(alarm, frames);` |

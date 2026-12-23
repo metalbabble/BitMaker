@@ -113,13 +113,15 @@ done:
 .global load_room
 .proc load_room
     tax
+    lda #%10001000              ; NMI stays on so the music does. It leaves the PPU alone, as
+    sta PPU_CTRL                ; frame_ready is 0
     lda #0
-    sta PPU_CTRL
     sta PPU_MASK
     lda #NO_ROOM
     sta room_next
     lda room_bank,x             ; stays in place until the next room loads
-    MMC1_WRITE $e000
+    sta prg_bank
+    MAIN_MMC1_WRITE $e000
     lda room_lo,x
     sta load_ptr
     lda room_hi,x
@@ -144,7 +146,7 @@ done:
 
     ldy cam_kind
     lda mirroring,y
-    MMC1_WRITE $8000
+    MAIN_MMC1_WRITE $8000
 
     ldx #0
 rows:

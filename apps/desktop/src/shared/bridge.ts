@@ -26,6 +26,10 @@ export interface Bridge {
   save(files: ProjectFiles): Promise<void>;
   /** Builds what is on screen, saved or not. */
   build(files: ProjectFiles): Promise<BuildReply>;
+  /** Builds a small game made to hear one song or sound, apart from the real game's files. */
+  buildPreview(files: ProjectFiles): Promise<BuildReply>;
+  /** Asks for a song exported from FamiStudio. Null if cancelled. */
+  chooseSongFile(): Promise<{ name: string; text: string } | null>;
   playExternal(files: ProjectFiles): Promise<BuildReply>;
   /** Returns the chosen emulator's name, or null if cancelled. */
   chooseEmulator(): Promise<string | null>;
@@ -40,6 +44,8 @@ export const METHODS = [
   'openRecent',
   'save',
   'build',
+  'buildPreview',
+  'chooseSongFile',
   'playExternal',
   'chooseEmulator',
 ] as const satisfies readonly (keyof Bridge)[];

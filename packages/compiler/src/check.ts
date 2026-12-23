@@ -143,6 +143,17 @@ export class Checker {
         const [room] = this.args(c, 1);
         return { kind: 'room', room: this.resourceName(room!, this.scope.project.rooms, 'room') };
       }
+      case 'music_play': {
+        const [song] = this.args(c, 1);
+        return { kind: 'music', song: this.resourceName(song!, this.scope.project.songs, 'song') };
+      }
+      case 'music_stop':
+        this.args(c, 0);
+        return { kind: 'music', song: null };
+      case 'sound_play': {
+        const [sound] = this.args(c, 1);
+        return { kind: 'sound', sound: this.resourceName(sound!, this.scope.project.sounds, 'sound') };
+      }
     }
     throw new ScriptError(`unknown function '${c.name}'`, c.pos, 'unknown-function');
   }

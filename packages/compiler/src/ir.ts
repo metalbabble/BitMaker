@@ -41,7 +41,10 @@ export type IrStmt =
   | { kind: 'create'; object: string; x: IrExpr; y: IrExpr }
   | { kind: 'destroy'; who: 'self' | 'other' }
   | { kind: 'alarm'; alarm: number; frames: IrExpr }
-  | { kind: 'room'; room: string };
+  | { kind: 'room'; room: string }
+  /** Null stops the music. */
+  | { kind: 'music'; song: string | null }
+  | { kind: 'sound'; sound: string };
 
 export interface IrObject {
   name: string;

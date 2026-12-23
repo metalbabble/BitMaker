@@ -13,6 +13,7 @@
 | `project-editing` | Saving, loading, and renames that update scripts |
 | `scrolling` | The background against the map on every frame; loading and unloading instances; grid steps |
 | `scrolling-samples` | Both scrolling samples, played to the end |
+| `sound` | Pitch, loudness and timing of music and effects; reading song files |
 | `editor-logic` | Undo, action lists, pixel tools, new resources |
 
 ## Writing a ROM test

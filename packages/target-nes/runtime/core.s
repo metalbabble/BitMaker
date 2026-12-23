@@ -45,10 +45,18 @@ frame_count:    .res 1
 frame_ready:    .res 1          ; set by the main loop, cleared by NMI
 ppu_mask:       .res 1
 jptr:           .res 2
+prg_bank:       .res 1
+mapper_busy:    .res 1          ; not zero while the main loop is writing to the mapper
+song_current:   .res 1          ; number of the song last started, from 1, or 0
+song_request:   .res 1          ; 0, a song number from 1, or SONG_STOP
+sound_request:  .res SOUND_CHANNELS ; per channel: 0 or an effect number from 1
 
 .globalzp ptr_a
 .global dispatch
 .global run_alarms, run_step, run_motion, run_collisions, run_animation, draw_sprites
+.ifdef SOUND
+.global sound_init, sound_frame
+.endif
 .global load_room, run_camera, stream_instances, flush_vram
 
 .segment "CODE"
@@ -86,6 +94,11 @@ reset:
     MMC1_WRITE $e000
 
     jsr upload_tiles
+.ifdef SOUND
+    lda #SOUND_BANK
+    MMC1_WRITE $e000
+    jsr sound_init              ; load_room maps the right bank afterwards
+.endif
     jsr game_init
     lda #<start_room
     jsr load_room
@@ -126,7 +139,7 @@ nmi:
     tya
     pha
     lda frame_ready
-    beq @done                   ; the game is still working: repeat the last frame
+    beq @sound                  ; the game is still working: repeat the last frame
     lda #0
     sta OAM_ADDR
     lda #>oam
@@ -143,6 +156,16 @@ nmi:
     sta PPU_MASK
     lda #0
     sta frame_ready
+@sound:                         ; after the video writes, which must finish in vertical blank
+.ifdef SOUND
+    lda mapper_busy
+    bne @done                   ; caught mid-switch: the music waits one frame
+    lda #SOUND_BANK
+    MMC1_WRITE $e000
+    jsr sound_frame
+    lda prg_bank
+    MMC1_WRITE $e000
+.endif
 @done:
     pla
     tay
@@ -151,6 +174,21 @@ nmi:
     pla
 irq:
     rti
+
+; Rooms often ask for the song that is already playing, so that must not restart it.
+music_play:
+    cmp song_current
+    beq :+
+    sta song_current
+    sta song_request
+:   rts
+
+music_stop:
+    lda #0
+    sta song_current
+    lda #SONG_STOP
+    sta song_request
+    rts
 
 upload_tiles:
     lda #<chr_data

@@ -43,7 +43,10 @@ export type Action =
   | { do: 'create_instance'; object: string; x: string; y: string }
   | { do: 'destroy_instance'; target: 'self' | 'other' }
   | { do: 'set_alarm'; alarm: number; frames: string }
-  | { do: 'goto_room'; room: string };
+  | { do: 'goto_room'; room: string }
+  | { do: 'play_music'; song: string }
+  | { do: 'stop_music' }
+  | { do: 'play_sound'; sound: string };
 
 export const Action: z.ZodType<Action> = z.lazy(() =>
   z.discriminatedUnion('do', [
@@ -66,6 +69,9 @@ export const Action: z.ZodType<Action> = z.lazy(() =>
     z.strictObject({ do: z.literal('destroy_instance'), target: z.enum(['self', 'other']) }),
     z.strictObject({ do: z.literal('set_alarm'), alarm: z.int().min(0).max(1), frames: Expression }),
     z.strictObject({ do: z.literal('goto_room'), room: Identifier }),
+    z.strictObject({ do: z.literal('play_music'), song: Identifier }),
+    z.strictObject({ do: z.literal('stop_music') }),
+    z.strictObject({ do: z.literal('play_sound'), sound: Identifier }),
   ]),
 );
 
@@ -129,6 +135,25 @@ export const Room = z.strictObject({
     .default([]),
 });
 
+/** A song made in another program, kept exactly as it was exported. The target reads it. */
+export const Song = z.strictObject({
+  format: z.literal('famistudio'),
+  /** Lines of the exported file. */
+  source: z.array(z.string()).min(1),
+});
+
+/** A sound effect. The three lists hold one number per frame, 60 frames per second, and are equally long. */
+export const Sound = z
+  .strictObject({
+    channel: z.enum(['pulse', 'noise']),
+    /** pulse: note number, where 60 is middle C. noise: 0 (rumble) to 15 (hiss). */
+    pitch: z.array(z.int().min(0).max(127)).min(1).max(120),
+    volume: z.array(z.int().min(0).max(15)),
+    /** pulse: 0-3 for 12.5%, 25%, 50% and 75% waves. noise: 0 or 1 for a metallic buzz. */
+    tone: z.array(z.int().min(0).max(3)),
+  })
+  .refine((s) => s.volume.length === s.pitch.length && s.tone.length === s.pitch.length, 'pitch, volume and tone must be equally long');
+
 const MasterColor = z.int().min(0).max(0x3f);
 const Palette = z.tuple([MasterColor, MasterColor, MasterColor]);
 const PaletteGroup = z.tuple([Palette, Palette, Palette, Palette]);
@@ -163,6 +188,8 @@ export type Sprite = z.infer<typeof Sprite>;
 export type Block = z.infer<typeof Block>;
 export type Tileset = z.infer<typeof Tileset>;
 export type Room = z.infer<typeof Room>;
+export type Song = z.infer<typeof Song>;
+export type Sound = z.infer<typeof Sound>;
 export type Palettes = z.infer<typeof Palettes>;
 export type ProjectFile = z.infer<typeof ProjectFile>;
 
@@ -172,4 +199,6 @@ export interface Project extends ProjectFile {
   tilesets: Record<string, Tileset>;
   objects: Record<string, GameObject>;
   rooms: Record<string, Room>;
+  songs: Record<string, Song>;
+  sounds: Record<string, Sound>;
 }

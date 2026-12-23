@@ -200,6 +200,10 @@ function ActionField({ field, action, onChange }: { field: ActionInfo['fields'][
       return <Select label={field.label} value={String(value)} options={namesToOptions(Object.keys(project.objects))} onChange={onChange} />;
     case 'room':
       return <Select label={field.label} value={String(value)} options={namesToOptions(Object.keys(project.rooms))} onChange={onChange} />;
+    case 'song':
+      return <Select label={field.label} value={String(value)} options={namesToOptions(Object.keys(project.songs))} onChange={onChange} />;
+    case 'sound':
+      return <Select label={field.label} value={String(value)} options={namesToOptions(Object.keys(project.sounds))} onChange={onChange} />;
     case 'alarm':
       return <Select label={field.label} value={Number(value)} options={[0, 1].map((n) => ({ value: n, label: String(n) }))} onChange={onChange} />;
     case 'direction':

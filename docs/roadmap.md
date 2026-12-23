@@ -1,6 +1,6 @@
 # Roadmap
 
-**Current milestone: 4.** Update this line when a milestone is finished.
+**Current milestone: 5.** Update this line when a milestone is finished.
 
 ## 1. Thin slice (done)
 
@@ -21,11 +21,10 @@ See [specs/scrolling.md](specs/scrolling.md): `horizontal`, `vertical` and `grid
 load near the screen, cheaper wall checks that stop flush, and rooms spread over seven ROM banks.
 Samples: Sky Hop (platformer) and Lantern Isle (overworld).
 
-## 4. Sound
+## 4. Sound (done)
 
-See [specs/audio.md](specs/audio.md). Rooms already keep their own bank mapped while they run, so music
-needs a way to switch banks from NMI and back. NMI also has only about 3 scanlines to spare after a
-column upload, so play sound after the video writes.
+See [specs/audio.md](specs/audio.md): FamiStudio songs, a sound effect editor, sound in Play, and music in
+all three samples. CI runs on Gitea.
 
 ## 5. RPG and polish
 
@@ -34,9 +33,9 @@ object code in several banks, characters that block a grid step. Sample: a small
 
 ## 6. Release
 
-An app icon, installers and signing for macOS, Windows and Linux, tutorials, CI, a trademark check on the name,
+An app icon, installers and signing for macOS, Windows and Linux, tutorials, a trademark check on the name,
 and a test on a real console.
 
 ## Later
 
-Free 8-way scrolling, music tracker, assembly actions, object parents, other mappers and consoles.
+Free 8-way scrolling, drum samples, music in several banks, music tracker, assembly actions, object parents, other mappers and consoles.

@@ -1,7 +1,7 @@
 import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { HeadlessNes } from '@bitmaker/emulator';
+import { HeadlessNes, type NesOptions } from '@bitmaker/emulator';
 import { formatDiagnostic, GameObject, type GameObjectInput, type Project } from '@bitmaker/format';
 import { buildNesRom } from '@bitmaker/target-nes/node';
 
@@ -37,6 +37,8 @@ export function project(overrides: Partial<Project> = {}): Project {
     },
     objects: {},
     rooms: { room_a: room([]) },
+    songs: {},
+    sounds: {},
     ...overrides,
   };
 }
@@ -55,12 +57,12 @@ export function room(instances: { object: string; x: number; y: number }[]): Pro
 }
 
 /** Builds a project and boots it. Fails the test when the build reports errors. */
-export async function boot(p: Project, frames = 10): Promise<HeadlessNes> {
+export async function boot(p: Project, frames = 10, options: NesOptions = {}): Promise<HeadlessNes> {
   const dir = await mkdtemp(join(tmpdir(), 'bitmaker-test-'));
   try {
     const { output, diagnostics } = await buildNesRom(p, dir);
     if (!output) throw new Error(diagnostics.map(formatDiagnostic).join('\n'));
-    const nes = new HeadlessNes(output.rom, output.symbols);
+    const nes = new HeadlessNes(output.rom, output.symbols, options);
     nes.run(frames);
     return nes;
   } finally {

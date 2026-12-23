@@ -10,12 +10,14 @@ MMC1 (mapper 1), 128 KB PRG ROM, 8 KB CHR RAM, 8 KB PRG RAM. See decision 4 in
 | Bank | Address | Holds |
 |---|---|---|
 | 0 | $8000 | Tile graphics, used only at boot, and rooms |
-| 1-6 | $8000 | Rooms. **Planned:** object code, music |
+| 1-5 | $8000 | Rooms. **Planned:** object code |
+| 6 | $8000 | The sound engine, songs and effects, or rooms in a game without sound |
 | 7 | $C000, always mapped | Runtime, event code, tables |
 
 MMC1 may start with any bank at $C000, so every bank ends with a 16-byte stub that resets the
 mapper. The current room's bank stays at $8000 while the room runs, because wall checks
-and scrolling read the map. Anything that switches banks must restore it, and NMI must not depend on it.
+and scrolling read the map. NMI maps the sound bank and then restores `prg_bank`. The main loop must set
+`prg_bank` first and switch with `MAIN_MMC1_WRITE`, or NMI could cut in halfway; see [audio.md](audio.md).
 
 ## RAM
 
@@ -50,7 +52,7 @@ showing a half-finished one. Rooms load with the display off.
 
 `vram_buf` holds entries of PPU_CTRL value, address high, address low, count and data, ending with 0.
 `run_camera` rebuilds it each frame. The longest, a background column, ends about 17 of the 20 lines of
-vertical blank after OAM DMA, so nothing else of size fits in the same frame.
+vertical blank after OAM DMA, so nothing else of size fits in the same frame. Sound plays after it.
 
 ## Hardware limits
 

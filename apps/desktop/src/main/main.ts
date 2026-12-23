@@ -1,4 +1,4 @@
-import { readdir } from 'node:fs/promises';
+import { readdir, readFile, stat } from 'node:fs/promises';
 import { basename, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { launchEmulator } from '@bitmaker/emulator/node';
@@ -16,6 +16,9 @@ const hidden = process.env['BITMAKER_HIDDEN'] === '1';
 const toolchain: Toolchain = app.isPackaged
   ? { cc65Dir: join(process.resourcesPath, 'cc65'), runtimeDir: join(process.resourcesPath, 'runtime') }
   : { runtimeDir: join(app.getAppPath(), '../../packages/target-nes/runtime') };
+
+/** Far more text than fits in a cartridge. */
+const MAX_SONG_FILE = 1_000_000;
 
 const settings = new SettingsStore(join(app.getPath('userData'), 'settings.json'));
 
@@ -39,11 +42,11 @@ async function read(dir: string): Promise<OpenedProject> {
 let building: Promise<unknown> = Promise.resolve();
 
 /** Builds one at a time, because they share the project's build folder. */
-function build(files: ProjectFiles): Promise<BuildReply & { path: string }> {
+function build(files: ProjectFiles, folder = 'build'): Promise<BuildReply & { path: string }> {
   const run = async () => {
     if (!current) throw new Error('No project is open');
     const { project, diagnostics } = parseProject(files);
-    const dir = join(current.dir, 'build');
+    const dir = join(current.dir, folder);
     const path = join(dir, 'game.nes');
     if (!project) return { rom: null, diagnostics, budgets: [], path };
     const result = await buildNesRom(project, dir, toolchain);
@@ -101,6 +104,24 @@ const handlers: Pick<Bridge, (typeof METHODS)[number]> = {
   build: async (files) => {
     const { path: _, ...reply } = await build(files);
     return reply;
+  },
+
+  buildPreview: async (files) => {
+    const { path: _, ...reply } = await build(files, join('build', 'preview'));
+    return reply;
+  },
+
+  chooseSongFile: async () => {
+    const { filePaths } = await dialog.showOpenDialog(window!, {
+      title: 'Import a song',
+      message: 'Choose a .s file exported from FamiStudio',
+      filters: [{ name: 'FamiStudio Music Code (CA65)', extensions: ['s', 'asm'] }],
+      properties: ['openFile'],
+    });
+    const file = filePaths[0];
+    if (!file) return null;
+    if ((await stat(file)).size > MAX_SONG_FILE) throw new Error(`${basename(file)} is too large to be a song`);
+    return { name: basename(file), text: await readFile(file, 'utf8') };
   },
 
   playExternal: async (files) => {
@@ -187,6 +208,8 @@ function createWindow(): void {
       sandbox: true,
       nodeIntegration: false,
       backgroundThrottling: !hidden,
+      // Play can start from the menu, which Chromium does not count as a click.
+      autoplayPolicy: 'no-user-gesture-required',
     },
   });
   window = created;

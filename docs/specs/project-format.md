@@ -58,6 +58,11 @@ because that is the smallest area the NES can give its own background palette.
 keeps in view, or null), `width` and `height` in blocks, `tiles` (rows of block numbers) and
 `instances` (`object`, `x`, `y` in pixels). Sizes for each camera are in [scrolling.md](scrolling.md).
 
+### `songs/<name>.json` and `sounds/<name>.json`
+
+A song has `format` (`famistudio`) and `source`, the lines of the exported file. A sound has `channel`
+and equally long `pitch`, `volume` and `tone` lists. See [audio.md](audio.md).
+
 ## Changing the format
 
 While BitMaker is unreleased, change version 1 in place and update the samples. After the first

@@ -7,6 +7,9 @@ MAX_INSTANCES = 24
 USER_BYTES    = 16              ; user variable bytes per instance
 MAX_PLACED    = 200             ; instances placed in one room
 NO_ROOM       = $ff
+SOUND_BANK    = 6               ; must match soundBank in src/limits.ts
+SOUND_CHANNELS = 2              ; effects at once: one pulse, one noise. Must match SOUND_CHANNELS in src/sound.ts
+SONG_STOP     = $ff             ; song_request value that stops the music
 
 CAMERA_FIXED      = 0           ; must match CAMERA_KINDS in src/codegen.ts
 CAMERA_HORIZONTAL = 1
@@ -23,13 +26,20 @@ PPU_DATA   = $2007
 OAM_DMA    = $4014
 JOY1       = $4016
 
-; Writes A to an MMC1 register, one bit at a time. Only the main loop may use the mapper.
+; Writes A to an MMC1 register, one bit at a time. NMI also switches banks, to play sound, so the main
+; loop must use MAIN_MMC1_WRITE, which stops NMI from cutting in halfway.
 .macro MMC1_WRITE register
     .repeat 4
     sta register
     lsr a
     .endrepeat
     sta register
+.endmacro
+
+.macro MAIN_MMC1_WRITE register
+    inc mapper_busy
+    MMC1_WRITE register
+    dec mapper_busy
 .endmacro
 
 ; --- zero page ---
@@ -41,6 +51,8 @@ JOY1       = $4016
 .globalzp ppu_mask, ppu_ctrl, scroll_x, scroll_y, vram_end
 .globalzp cam_x, cam_y, cam_max_x, cam_max_y, cam_to_x, cam_to_y
 .globalzp cam_kind, cam_offset_x, cam_slot, follow_type
+.globalzp prg_bank, mapper_busy  ; bank at $8000; set prg_bank before switching
+.globalzp song_current, song_request, sound_request
 .globalzp room_w_last, room_h_last, arg_source
 
 ; --- instance slots, indexed by X (self) or Y (other) ---
@@ -63,6 +75,8 @@ JOY1       = $4016
 .global instance_destroy        ; frees instance X
 .global instance_destroy_other
 .global grid_move               ; Y = direction (left, right, up, down) * 3 + speed (1, 2, 4)
+.global music_play              ; A = song number, from 1. Does nothing if it is already playing
+.global music_stop
 .global nothing                 ; an empty event
 
 ; --- supplied by generated code ---

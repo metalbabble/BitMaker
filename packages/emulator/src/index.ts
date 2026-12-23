@@ -1,1 +1,1 @@
-export { HeadlessNes, SCREEN, type PadButton } from './headless.ts';
+export { HeadlessNes, SCREEN, type NesOptions, type PadButton } from './headless.ts';

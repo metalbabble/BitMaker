@@ -1,12 +1,12 @@
 /** How each action looks in the editor. The form is generated from `fields`. */
 import type { Action, Project } from '@bitmaker/format';
 
-export type FieldKind = 'expression' | 'condition' | 'variable' | 'code' | 'object' | 'room' | 'flag' | 'alarm' | 'target' | 'direction' | 'speed';
+export type FieldKind = 'expression' | 'condition' | 'variable' | 'code' | 'object' | 'room' | 'song' | 'sound' | 'flag' | 'alarm' | 'target' | 'direction' | 'speed';
 
 export interface ActionInfo<A extends Action = Action> {
   title: string;
   hint: string;
-  group: 'Motion' | 'Instances' | 'Logic' | 'Game';
+  group: (typeof ACTION_GROUPS)[number];
   create(project: Project): A;
   fields: { key: Exclude<keyof A & string, 'do' | 'then' | 'else'>; label: string; kind: FieldKind }[];
 }
@@ -94,7 +94,28 @@ export const ACTIONS: { [K in Action['do']]: ActionInfo<Extract<Action, { do: K 
     create: (p) => ({ do: 'goto_room', room: first(p.rooms) }),
     fields: [{ key: 'room', label: 'Room', kind: 'room' }],
   },
+  play_music: {
+    title: 'Play music',
+    hint: 'Starts a song. Does nothing if that song is already playing.',
+    group: 'Sound',
+    create: (p) => ({ do: 'play_music', song: first(p.songs) }),
+    fields: [{ key: 'song', label: 'Song', kind: 'song' }],
+  },
+  stop_music: {
+    title: 'Stop music',
+    hint: 'Silences the song that is playing.',
+    group: 'Sound',
+    create: () => ({ do: 'stop_music' }),
+    fields: [],
+  },
+  play_sound: {
+    title: 'Play sound',
+    hint: 'Plays a sound effect over the music.',
+    group: 'Sound',
+    create: (p) => ({ do: 'play_sound', sound: first(p.sounds) }),
+    fields: [{ key: 'sound', label: 'Sound', kind: 'sound' }],
+  },
 };
 
-export const ACTION_GROUPS = ['Motion', 'Instances', 'Logic', 'Game'] as const;
+export const ACTION_GROUPS = ['Motion', 'Instances', 'Logic', 'Game', 'Sound'] as const;
 export const infoFor = (kind: Action['do']) => ACTIONS[kind] as unknown as ActionInfo;

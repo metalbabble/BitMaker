@@ -1,5 +1,5 @@
 import type { Action, Button, Diagnostic, Project, Variable } from '@bitmaker/format';
-import { hasErrors } from '@bitmaker/format';
+import { hasErrors, RESOURCE_FOLDERS } from '@bitmaker/format';
 import type { Pos, Stmt } from './ast.ts';
 import { Checker, encodeNumber, isReservedName, rangeText, type Scope } from './check.ts';
 import type { IrObject, IrStmt, Program } from './ir.ts';
@@ -32,7 +32,7 @@ function checkReferences(project: Project, error: Report): void {
   checkVariables(project.globals, 'project.json#globals', error);
 
   const owners = new Map<string, string>();
-  for (const folder of ['sprites', 'tilesets', 'objects', 'rooms'] as const) {
+  for (const folder of RESOURCE_FOLDERS) {
     for (const name of Object.keys(project[folder])) {
       const where = `${folder}/${name}.json`;
       const owner = owners.get(name);

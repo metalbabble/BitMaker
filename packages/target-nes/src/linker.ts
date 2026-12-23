@@ -27,6 +27,7 @@ ${banks
   .slice(0, NES.roomBanks)
   .map((i) => `  ROOMS${i}: load = PRG${i}, type = ro, optional = yes;`)
   .join('\n')}
+  SOUND: load = PRG${NES.soundBank}, type = ro, optional = yes;
   CODE: load = PRG${last}, type = ro;
   RODATA: load = PRG${last}, type = ro;
 ${banks.map((i) => `  STUB${i}: load = VEC${i}, type = ro;`).join('\n')}

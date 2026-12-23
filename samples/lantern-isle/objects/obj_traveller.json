@@ -7,6 +7,10 @@
       "on": "create",
       "actions": [
         {
+          "do": "play_music",
+          "song": "song_isle"
+        },
+        {
           "do": "if",
           "condition": "global.map_x != 0",
           "then": [
@@ -76,6 +80,10 @@
           "do": "if",
           "condition": "x == other.x && y == other.y",
           "then": [
+            {
+              "do": "play_sound",
+              "sound": "snd_cave"
+            },
             {
               "do": "set_variable",
               "variable": "global.map_x",

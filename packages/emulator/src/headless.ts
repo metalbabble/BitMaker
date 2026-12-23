@@ -15,6 +15,13 @@ export type PadButton = keyof typeof BUTTONS;
 
 export const SCREEN = { width: 256, height: 240 } as const;
 
+export interface NesOptions {
+  /** Blanks the outer 8 pixels, as most TVs do. */
+  hideEdges?: boolean;
+  /** Receives every sound sample, from -1 to 1. Without it no sound is made, which is faster. */
+  sound?: { rate: number; onSample: (sample: number) => void };
+}
+
 /** Runs a ROM without drawing it anywhere, for tests, screenshots and the editor's Play window. */
 export class HeadlessNes {
   /** 256x240 pixels, 0xRRGGBB. */
@@ -22,11 +29,11 @@ export class HeadlessNes {
   private readonly nes: NES;
   private readonly symbols: Record<string, number>;
 
-  /** `hideEdges` blanks the outer 8 pixels, as most TVs do. */
-  constructor(rom: Uint8Array, symbols: Record<string, number> = {}, { hideEdges = false } = {}) {
+  constructor(rom: Uint8Array, symbols: Record<string, number> = {}, { hideEdges = false, sound }: NesOptions = {}) {
     this.symbols = symbols;
     this.nes = new NES({
-      emulateSound: false,
+      emulateSound: sound !== undefined,
+      ...(sound && { sampleRate: sound.rate, onAudioSample: (left, right) => sound.onSample((left + right) / 2) }),
       onFrame: (buffer) => {
         // jsnes delivers 0xBBGGRR.
         for (let i = 0; i < buffer.length; i++) {
