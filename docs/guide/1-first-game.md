@@ -49,7 +49,7 @@ Press **Play**. The arrow keys move your hero, and walls stop it. Press Escape t
 ## 5. Add gems
 
 1. Add a sound and name it `snd_gem`. Press **Coin** to start from a ready-made one.
-2. Open **Settings**. Under **Global variables**, press **Add variable** and name it `gems`. Every object can use a global variable, and it lasts for the whole game.
+2. Open **Globals**, near the bottom of the list on the left. Press **Add variable** and name it `gems`. Every object can use a global variable, and it lasts for the whole game.
 3. Add an object named `obj_gem`, with the sprite `spr_gem`. It needs no events.
 4. Open `obj_hero`. Choose **Collision with**, then `obj_gem`, and press **Add event**.
 5. Add these actions, by pressing them on the right:

@@ -20,7 +20,7 @@ End every line with a semicolon, and put braces after every `if` and `else`. Mis
 | `int` | -32768 to 32767 | Larger or negative numbers |
 | `fixed` | -128 to 127.99, with fractions | Speeds |
 
-- **Global variables** belong to the game. Make them in **Settings** and write `global.score`.
+- **Global variables** belong to the game. Make them in **Globals** and write `global.score`.
 - **Object variables** belong to one instance. Make them in the object and write `hp`. In a collision, `other.hp` is the other instance's.
 - **Local variables** last until the end of the script: `var steps = 0;`
 

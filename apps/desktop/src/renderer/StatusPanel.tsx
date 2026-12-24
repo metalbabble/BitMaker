@@ -7,7 +7,8 @@ export function tabFor(d: Diagnostic): Tab {
   const [file = '', rest = ''] = d.where.split('#');
   const [folder, name] = file.replace(/\.json$/, '').split('/');
   if (name && RESOURCE_FOLDERS.includes(folder as ResourceFolder)) return { kind: folder as ResourceFolder, name };
-  return rest.startsWith('palettes') ? { kind: 'palettes' } : { kind: 'settings' };
+  if (rest.startsWith('palettes')) return { kind: 'palettes' };
+  return rest.startsWith('globals') ? { kind: 'globals' } : { kind: 'settings' };
 }
 
 function goTo(d: Diagnostic): void {

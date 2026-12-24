@@ -5,7 +5,7 @@ Here you make a level wider than the screen, with running, jumping and enemies t
 ## 1. Sprites and variables
 
 1. Make a new project with three sprites of 16 by 16: `spr_hero`, `spr_slime` and `spr_flag`. Draw the hero looking right.
-2. In **Settings**, add a global variable named `score`.
+2. In **Globals**, add a global variable named `score`.
 
 ## 2. Running and jumping
 
@@ -84,7 +84,7 @@ Make `obj_flag` with its sprite, and place it at the right-hand end. In `obj_her
 
 `obj_hero` works in any room, but the lines about pits and slimes always go back to `room_start`. Store the level in a global variable, and share the choice in a script:
 
-1. In **Settings**, add a global variable named `level`.
+1. In **Globals**, add a global variable named `level`.
 2. Press **+** beside **Scripts** and name it `scr_restart`:
 
    ```bitscript scr_restart

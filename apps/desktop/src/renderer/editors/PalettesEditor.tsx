@@ -50,13 +50,18 @@ export function PalettesEditor({ project }: { project: Project }) {
   const group = (name: 'background' | 'sprites', title: string) => (
     <section>
       <h3>{title}</h3>
-      {[0, 1, 2, 3].map((palette) => (
-        <div className="palette-row" key={palette}>
-          <span className="palette-number">{palette}</span>
-          {[0, 1, 2].map((color) => chip({ group: name, palette, color }, `${title} ${palette}, colour ${color + 1}`))}
-          <span className="muted ellipsis">{usersOf(project, name, palette).join(', ') || 'Not used'}</span>
-        </div>
-      ))}
+      {[0, 1, 2, 3].map((palette) => {
+        const users = usersOf(project, name, palette).join(', ') || 'Not used';
+        return (
+          <div className="palette-row" key={palette}>
+            <span className="palette-number">{palette}</span>
+            {[0, 1, 2].map((color) => chip({ group: name, palette, color }, `${title} ${palette}, colour ${color + 1}`))}
+            <span className="muted ellipsis" title={users}>
+              {users}
+            </span>
+          </div>
+        );
+      })}
     </section>
   );
   return (

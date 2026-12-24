@@ -292,6 +292,10 @@ button[aria-pressed='true'] {
   gap: 36px;
   align-items: start;
 }
+/* Long text inside must shorten or wrap, not widen the column. */
+.columns > .stack > section {
+  max-width: 100%;
+}
 .columns section,
 .side {
   display: flex;
@@ -475,6 +479,7 @@ button[aria-pressed='true'] {
   gap: 4px;
 }
 .palette-number {
+  flex: none;
   width: 16px;
   font-family: var(--mono);
 }
@@ -487,6 +492,9 @@ button[aria-pressed='true'] {
   display: flex;
   align-items: center;
   gap: 6px;
+}
+.palette-row .swatch {
+  flex: none;
 }
 .nes-colors {
   display: grid;

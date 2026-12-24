@@ -4,7 +4,6 @@ import { glyphRows } from '@bitmaker/target-nes';
 import { store } from '../store.ts';
 import { blit, blockColors, PixelCanvas } from '../ui/Canvas.tsx';
 import { DraftInput, Field, namesToOptions, Select } from '../ui/Fields.tsx';
-import { VariableTable } from '../ui/VariableTable.tsx';
 import { bridge, showError } from '../bridge.ts';
 
 /** A line of text as pixel rows, with a blank border. */
@@ -24,7 +23,7 @@ function TextSettings({ project }: { project: Project }) {
     </Field>
   );
   return (
-    <>
+    <div className="stack">
       <h3>Text</h3>
       <PixelCanvas width={rows[0]!.length} height={rows.length} scale={2} paint={(image) => blit(image, rows, blockColors(project.palettes, text.palette), 0, 0)} />
       <div className="pair">
@@ -34,7 +33,7 @@ function TextSettings({ project }: { project: Project }) {
         {field('ink', 'Letter colour', [1, 2, 3])}
       </div>
       <p className="muted">Colours are numbered within the palette; 0 is the backdrop. Status text is a sprite palette and has no box.</p>
-    </>
+    </div>
   );
 }
 
@@ -50,20 +49,11 @@ export function SettingsEditor({ project }: { project: Project }) {
         <Field label="First room">
           <Select label="First room" value={project.startRoom} options={namesToOptions(Object.keys(project.rooms))} onChange={(startRoom) => store.edit('Change start room', (p) => ({ ...p, startRoom }))} />
         </Field>
-        <TextSettings project={project} />
         <h3>External emulator</h3>
         <p className="muted">“Open in emulator” uses {emulator ?? 'your chosen emulator, or Mesen if you haven’t chosen one'}.</p>
         <button onClick={() => bridge.chooseEmulator().then((e) => e && setEmulator(e)).catch(showError)}>Choose emulator…</button>
       </div>
-      <section>
-        <h3>Global variables</h3>
-        <p className="muted">Shared by every object and kept between rooms, such as the score. Write global.name in scripts.</p>
-        <VariableTable
-          variables={project.globals}
-          onChange={(label, globals) => store.edit(label, (p) => ({ ...p, globals }))}
-          onRename={(from, to) => store.rename({ kind: 'global', from, to })}
-        />
-      </section>
+      <TextSettings project={project} />
     </div>
   );
 }

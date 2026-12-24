@@ -171,7 +171,7 @@ async function makeGameFromNothing() {
     await page.waitForFunction(() => document.querySelector('.toolbar button[title="Undo: Change palette"]'));
 
     // A global variable
-    await button(page, 'Settings').click();
+    await button(page, 'Globals').click();
     await button(page, 'Add variable').click();
     await page.getByLabel('Variable name').fill('score');
     await page.getByLabel('Variable name').press('Enter');
@@ -350,6 +350,9 @@ async function talkAndSave() {
     await button(page, 'Open project').click();
     await page.locator('.tree-item', { hasText: 'Settings' }).click();
     await shot(page, 'settings');
+    await page.locator('.tree-item', { hasText: 'Globals' }).click();
+    await page.getByLabel('Starting value of lantern').waitFor();
+    await shot(page, 'globals');
     await page.locator('.tree-item', { hasText: 'obj_keeper' }).click();
     assert.ok(await page.getByLabel('Block grid steps').isChecked());
     await shot(page, 'dialogue');
@@ -527,7 +530,7 @@ async function followFirstTutorial() {
     await button(page, 'Add sound').click();
     await rename(page, 'sound', 'snd_gem');
     await button(page, 'Coin').click();
-    await button(page, 'Settings').click();
+    await button(page, 'Globals').click();
     await button(page, 'Add variable').click();
     await page.getByLabel('Variable name').fill('gems');
     await page.getByLabel('Variable name').press('Enter');
@@ -728,6 +731,21 @@ async function openTheSample() {
     }
     await page.locator('.tree-item', { hasText: 'Palettes' }).click();
     await shot(page, 'sample-palettes');
+    // A palette with many users shortens its list: nothing scrolls sideways, and the colours keep their size
+    const crowded = await page.locator('.page').evaluate((editor) => {
+      const users = editor.querySelector('.palette-row .ellipsis')!;
+      const before = users.textContent;
+      users.textContent = 'select_10_10, '.repeat(60);
+      const widths = [...editor.querySelectorAll('.palette-row .swatch')].map((s) => s.getBoundingClientRect().width);
+      const result = {
+        scrolls: editor.scrollWidth > editor.clientWidth,
+        shortened: users.scrollWidth > users.clientWidth && users.clientWidth > 0,
+        widths: [...new Set(widths)],
+      };
+      users.textContent = before;
+      return result;
+    });
+    assert.deepEqual(crowded, { scrolls: false, shortened: true, widths: [34] });
     await page.locator('.tree-item', { hasText: 'obj_hero' }).click();
     await page.locator('.event-list').getByRole('button', { name: 'Collision with obj_coin' }).click();
     await shot(page, 'sample-object');

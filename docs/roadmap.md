@@ -90,6 +90,8 @@ Also from Blast Bot. Each is useful alone, and none is urgent.
 
 ### Other ideas
 
+- **Editor:** folders in the resource tree, to group sprites, objects, rooms and other resources in larger games. To decide:
+  where the grouping is saved, since it may change the project format (†).
 - **Rooms and cameras:** free 8-way scrolling.
 - **Text and saves:** fonts users can edit, several save slots, menus with more than two choices.
 - **Sound:** drum samples, music in several banks, a music tracker.

@@ -73,6 +73,9 @@ export function newProject(name: string): Project {
   };
 }
 
+/** The editors under Game in the tree, in order. */
+export const GAME_INFO = { palettes: 'Palettes', globals: 'Globals', settings: 'Settings' };
+
 export const FOLDER_INFO: Record<ResourceFolder, { title: string; one: string; prefix: string }> = {
   sprites: { title: 'Sprites', one: 'sprite', prefix: 'spr_' },
   tilesets: { title: 'Tilesets', one: 'tileset', prefix: 'ts_' },

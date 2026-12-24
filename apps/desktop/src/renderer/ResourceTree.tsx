@@ -1,6 +1,6 @@
 import type { Project, ResourceFolder } from '@bitmaker/format';
 import { showError } from './bridge.ts';
-import { addResource, allNames, FOLDER_INFO, freeName, putResource } from './defaults.ts';
+import { addResource, allNames, FOLDER_INFO, freeName, GAME_INFO, putResource } from './defaults.ts';
 import { chooseSong } from './chooseSong.ts';
 import { songName } from './songs.ts';
 import { store, tabKey, type Tab } from './store.ts';
@@ -21,9 +21,15 @@ function add(project: Project, kind: ResourceFolder): void {
   store.openTab({ kind, name });
 }
 
+const Glyph = ({ children }: { children: string }) => (
+  <span className="tree-glyph" aria-hidden="true">
+    {children}
+  </span>
+);
+
 function Icon({ project, kind, name }: { project: Project; kind: ResourceFolder; name: string }) {
   const glyph = { songs: '♫', sounds: '♪', scripts: 'ƒ' }[kind as string];
-  if (glyph) return <span className="tree-glyph" aria-hidden="true">{glyph}</span>;
+  if (glyph) return <Glyph>{glyph}</Glyph>;
   if (kind === 'sprites') return <SpriteThumb project={project} name={name} />;
   if (kind === 'objects') return <SpriteThumb project={project} name={project.objects[name]!.sprite} />;
   const room = kind === 'rooms' ? project.rooms[name]! : null;
@@ -70,8 +76,8 @@ export function ResourceTree({ project, active, problems }: { project: Project; 
         <header>
           <h2>Game</h2>
         </header>
-        {item({ kind: 'palettes' }, 'Palettes')}
-        {item({ kind: 'settings' }, 'Settings')}
+        {/* \uFE0E asks for the plain gear, not the emoji */}
+        {(Object.keys(GAME_INFO) as (keyof typeof GAME_INFO)[]).map((kind) => item({ kind }, GAME_INFO[kind], <Glyph>{'⚙\uFE0E'}</Glyph>))}
       </section>
     </nav>
   );

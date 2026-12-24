@@ -5,7 +5,8 @@ import type { Command, OpenedProject } from '../shared/bridge.ts';
 import { SAMPLES, type SampleFolder } from '../shared/samples.ts';
 import { VERSION } from '../shared/version.ts';
 import { bridge, onError, showError } from './bridge.ts';
-import { addResource, allNames, FOLDER_INFO, freeName, newProject } from './defaults.ts';
+import { addResource, allNames, FOLDER_INFO, freeName, GAME_INFO, newProject } from './defaults.ts';
+import { GlobalsEditor } from './editors/GlobalsEditor.tsx';
 import { ObjectEditor } from './editors/ObjectEditor.tsx';
 import { PalettesEditor } from './editors/PalettesEditor.tsx';
 import { RoomEditor } from './editors/RoomEditor.tsx';
@@ -229,7 +230,7 @@ function Workspace({ state, unsaved, busy, built, command }: WorkspaceProps) {
         <div className="tabs" role="tablist">
           {state.tabs.map((t) => {
             const key = tabKey(t);
-            const label = 'name' in t ? t.name : t.kind === 'palettes' ? 'Palettes' : 'Settings';
+            const label = 'name' in t ? t.name : GAME_INFO[t.kind];
             return (
               <div key={key} className="tab" role="presentation" data-active={key === state.active}>
                 <button role="tab" aria-selected={key === state.active} onClick={() => store.openTab(t)}>
@@ -280,6 +281,8 @@ function Editor({ tab, project, diagnostics, focusEvent }: { tab: Tab; project: 
   switch (tab.kind) {
     case 'settings':
       return <SettingsEditor project={project} />;
+    case 'globals':
+      return <GlobalsEditor project={project} />;
     case 'palettes':
       return <PalettesEditor project={project} />;
     case 'sprites':

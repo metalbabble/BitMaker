@@ -26,7 +26,7 @@ if (button_pressed(btn_a)) { interact(); }
 
 ## 3. Someone to talk to
 
-1. In **Settings**, add a global variable named `quest`. It is 0 at first, 1 when you have promised to help, 2 when you have the key, and 3 at the end.
+1. In **Globals**, add a global variable named `quest`. It is 0 at first, 1 when you have promised to help, 2 when you have the key, and 3 at the end.
 2. Make `obj_villager`, with its sprite and **Block grid steps** ticked. That stops the hero from walking through it.
 3. Add an **Interact** event with this script:
 

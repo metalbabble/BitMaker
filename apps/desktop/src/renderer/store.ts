@@ -6,6 +6,7 @@ import type { Project, ResourceFolder } from '@bitmaker/format';
 export type Tab =
   | { kind: 'settings' }
   | { kind: 'palettes' }
+  | { kind: 'globals' }
   | { kind: ResourceFolder; name: string };
 
 export const tabKey = (tab: Tab) => ('name' in tab ? `${tab.kind}/${tab.name}` : tab.kind);

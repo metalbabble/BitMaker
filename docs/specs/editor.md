@@ -14,13 +14,14 @@ and shows how much of each NES limit is used. ROM bank sizes appear there after 
 |---|---|
 | Sprite | Pencil, fill, box, select and move, copy and paste, flip, shift; frames with a live preview |
 | Tileset | The same pixel tools on 16x16 blocks; palette and solid per block |
-| Palettes | The NES colours, and what uses each palette |
+| Palettes | The NES colours, and what uses each palette (a long list is shortened; point at it to see it all) |
 | Object | Sprite, tile collision, blocking grid steps, variables, events, and nested actions placed by click or drag |
 | Script | Parameters, result and code, with problems below it |
 | Song | Import from FamiStudio, listen, replace with a new export |
 | Sound | Presets; draw pitch, volume and tone per frame; listen |
 | Room | Paint, fill and box for blocks; place and move instances with snapping; crowded scanlines striped; camera, followed object, size and zoom |
-| Settings | Name, first room, text colours, global variables, external emulator |
+| Globals | Global variables: name, type and starting value |
+| Settings | Name, first room, text colours, external emulator |
 
 Changing camera also gives the room a size that camera allows. Making a room smaller cuts off blocks and
 instances; undo brings them back. `BlockMap` redraws only the blocks that changed, which keeps painting

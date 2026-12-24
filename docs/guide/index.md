@@ -18,7 +18,7 @@ Or choose **File > New from Sample** and take a finished game apart. The copy is
 - **Rooms** are levels. You paint them with blocks and place objects in them. Each placed object is an **instance**.
 - **Scripts** are pieces of code that several objects can share.
 - **Music** comes from [FamiStudio](https://famistudio.org), a free program. **Sounds** you make here.
-- **Palettes** hold the colours. **Settings** holds the game's name, first room and global variables.
+- **Palettes** hold the colours. **Globals** holds the variables that the whole game shares. **Settings** holds the game's name and first room.
 
 An event runs when something happens, such as a button press or two objects touching. It holds a list of **actions**. For anything the actions don't cover, the **Run script** action takes a few lines of [code](script.md).
 
