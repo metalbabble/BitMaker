@@ -48,7 +48,7 @@ const tangled = (): Project => {
             with: 'obj_b',
             actions: [
               ...script('// hp\nhp = other.hp + global.hp; hp += 1;\nif (hp > 3) { instance_create(x, hp, obj_b); room_goto(room_a); }'),
-              { do: 'if', condition: 'hp == 0', then: [{ do: 'goto_room', room: 'room_a' }] },
+              { do: 'if', condition: 'hp == instance_count(obj_b)', then: [{ do: 'goto_room', room: 'room_a' }] },
             ],
           },
         ],

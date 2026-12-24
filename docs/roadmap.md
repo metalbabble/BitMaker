@@ -1,6 +1,6 @@
 # Roadmap
 
-**Current milestone: 6.** Update this line when a milestone is finished.
+**Current milestone: 7.** Milestone 6 only waits for signing and 1.0. Update this line when a milestone is finished.
 
 ## 1. Thin slice (done)
 
@@ -42,44 +42,40 @@ To do:
 - Sign the Mac app, when there is an Apple Developer membership.
 - 1.0, when people other than us have made games with it.
 
+## 7. Export and efficiency (built, not released)
+
+- **Export ROM** in the Game menu.
+- **Collision events** for absent objects cost about 30 to 45 cycles instead of 440, and the rest stop looking sooner.
+- **`instance_count(object)`** in scripts.
+- **Sprite tiles** are shared, and blank ones are not drawn. Blast Bot went from 205 tiles to 144.
+
+Before releasing it: the [hardware test](hardware-test.md) on a real NES, because the engine changed.
+
 ## Later
 
 Ideas, not agreed designs: work out the details in the spec before building one. **Next up** is in rough order of
 priority. Most of it comes from making Blast Bot, a Mega Man style game outside this repository.
 
-Items marked † change the project format. Once a version is released, such changes need a new `format` number and a
-migration ([project-format.md](specs/project-format.md#changing-the-format)), so they are cheaper before then.
+Items marked † change the project format. 0.9.0 is released, so they need a new `format` number and a migration
+([project-format.md](specs/project-format.md#changing-the-format)), which does not exist yet. Do them together, so that
+projects are migrated once.
 
 ### Next up
 
-1. **Export ROM.** Save the finished `.nes` wherever the user chooses.
-   - Now: Play leaves `build/game.nes` in the project's folder, and Open in Emulator puts a copy with the game's name
-     beside it. Nothing in the app asks where to save.
-   - Done when: **Game > Export ROM…** builds the game, suggests its name, saves it, and reports problems as Play does. The
-     guide's page on real consoles uses it.
-2. **Cheaper collision events.** Skip a pair when either object has no instances.
-   - Now: `run_collisions` looks through all 24 slots for every collision event in the game. Blast Bot measured about 440
-     cycles per event per frame, even with neither object in the room, so 15 events took over a fifth of the frame.
-   - Done when: events for absent objects cost next to nothing, and `tests/performance.test.ts` guards it.
-3. **Kinds of block that scripts can read.** † Ladders, water, spikes and ice, without marker objects.
+1. **Kinds of block that scripts can read.** † Ladders, water, spikes and ice, without marker objects.
    - Now: scripts can only ask `tile_solid(x, y)`. Blast Bot places invisible objects to mark ladders and water, and each
      uses one of the 24 instances.
    - Done when: a block can be given a kind in the tileset editor, and a script can ask for the kind at a position.
    - To decide: fixed kinds or the user's own, and whether platforms solid only from above belong here.
-4. **Palettes per room.** † Levels that do not all share the same colours.
+2. **Palettes per room.** † Levels that do not all share the same colours.
    - Now: the whole game has four background and four sprite palettes.
    - Done when: a room can use its own palettes, and the room, tileset and sprite editors show the right ones.
    - To decide: whether rooms choose from named sets, and whether scripts can change palettes, for fades and flashes.
-5. **Hitboxes, and wall checks for larger objects.** † Two parts, which can be done separately.
+3. **Hitboxes, and wall checks for larger objects.** † Two parts, which can be done separately.
    - Now: an object's box is its whole sprite, and objects that stop at solid blocks can be at most 16x16. Blast Bot's
      24x24 bosses have the height of the floor written in their scripts.
    - Done when: an object can have a box smaller than its sprite, used for both collisions and walls, and objects larger
      than a block can stop at walls. Larger ones need more than the two corners checked now.
-6. **Shared sprite tiles.** Count identical and blank tiles once, as background tiles already are.
-   - Now: every 8x8 piece of every frame takes one of the 256 tiles, and blank pieces also use up hardware sprites when
-     drawn. Blast Bot, a small game, uses 205.
-   - Done when: repeated tiles are stored once and blank ones are not drawn, with no loss of speed. Drawing now relies on a
-     frame's tiles being consecutive, so it will need a table.
 
 ### Smaller additions
 
@@ -87,9 +83,8 @@ Also from Blast Bot. Each is useful alone, and none is urgent.
 
 - **Placed instances that come back** when their place leaves the screen and returns, as a choice per object. Now a
   destroyed one stays away until the room loads again.
-- **`instance_count(object)`**, for limits such as three shots at once.
 - **Values for a new instance**, such as its speed. Now the creator leaves them in global variables.
-- **A way to hide an instance**, for blinking after a hit. Now it takes a blank frame, which uses tiles.
+- **A way to hide an instance**, for blinking after a hit. Now it takes a blank frame.
 - **Named constants**, so scripts can say `mode_jump` instead of `2`.
 - **Arrays.**
 

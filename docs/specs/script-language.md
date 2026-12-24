@@ -80,6 +80,7 @@ quote and a backslash. In messages, `{name}` or `{global.name}` shows a variable
 |---|---|
 | `instance_create(x, y, object);` | |
 | `instance_destroy();` / `instance_destroy(other);` | |
+| `instance_count(object)` | How many instances there are now, as an `int`. In scrolling rooms, only those near the screen exist |
 | `alarm_set(0 or 1, frames);` | 0 cancels the alarm |
 | `grid_move(direction, 1 or 2 or 4);` | Steps one 16-pixel block at that many pixels per frame |
 | `music_play(song);` `music_stop();` | See [audio.md](audio.md) |

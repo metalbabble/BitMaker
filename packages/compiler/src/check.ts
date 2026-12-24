@@ -33,7 +33,7 @@ const CAMERA: Record<string, 'x' | 'y'> = { camera_x: 'x', camera_y: 'y' };
 const CONDITION_FUNCTIONS = ['button_held', 'button_pressed', 'button_released', 'tile_solid', 'message_ask', 'save_exists'];
 const FUNCTIONS = [
   ...CONDITION_FUNCTIONS,
-  ...['floor', 'random', 'grid_move', 'instance_create', 'instance_destroy', 'alarm_set', 'room_goto', 'interact'],
+  ...['floor', 'random', 'grid_move', 'instance_create', 'instance_destroy', 'instance_count', 'alarm_set', 'room_goto', 'interact'],
   ...['music_play', 'music_stop', 'sound_play', 'message_show', 'draw_text', 'draw_number', 'draw_sprite', 'game_save', 'game_load'],
 ];
 const KEYWORDS = ['if', 'else', 'var', 'while', 'repeat', 'for', 'break', 'continue', 'return'];
@@ -274,7 +274,7 @@ export class Checker {
         this.args(c, 0);
         return { kind: 'load' };
     }
-    if (c.name === 'floor' || c.name === 'random' || isConditionFunction(c.name)) {
+    if (c.name === 'floor' || c.name === 'random' || c.name === 'instance_count' || isConditionFunction(c.name)) {
       throw new ScriptError(`${c.name} gives a result, so use it in an expression or condition`, c.pos, 'script-argument');
     }
     return { kind: 'call', ...this.scriptCall(c) };
@@ -441,6 +441,10 @@ export class Checker {
         if (e.name === 'random') {
           const [limit] = this.args(e, 1);
           return { kind: 'random', type: 'int', limit: this.valueFor(limit!, 'int', limit!.pos) };
+        }
+        if (e.name === 'instance_count') {
+          const [object] = this.args(e, 1);
+          return { kind: 'instance_count', type: 'int', object: this.resourceName(object!, this.scope.project.objects, 'object') };
         }
         if (!isConditionFunction(e.name)) {
           const returns = Object.hasOwn(this.scope.project.scripts, e.name) ? this.scope.project.scripts[e.name]!.returns : undefined;

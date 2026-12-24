@@ -1,10 +1,10 @@
-import { readdir, readFile, stat } from 'node:fs/promises';
+import { readdir, readFile, stat, writeFile } from 'node:fs/promises';
 import { basename, join, sep } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { launchEmulator } from '@bitmaker/emulator/node';
 import { parseProject, type ProjectFiles } from '@bitmaker/format';
 import { readProjectFiles, writeProjectFiles } from '@bitmaker/format/node';
-import { buildNesRom, nameRom, type Toolchain } from '@bitmaker/target-nes/node';
+import { buildNesRom, nameRom, romFileName, type Toolchain } from '@bitmaker/target-nes/node';
 import { app, BrowserWindow, dialog, ipcMain, Menu, shell, type MenuItemConstructorOptions } from 'electron';
 import type { Bridge, BuildReply, Command, METHODS, OpenedProject } from '../shared/bridge.ts';
 import { SAMPLES } from '../shared/samples.ts';
@@ -171,6 +171,20 @@ const handlers: Pick<Bridge, (typeof METHODS)[number]> = {
     return reply;
   },
 
+  exportRom: async (files) => {
+    // Builds first, so that problems show before a question about where to save.
+    const { path: _, ...reply } = await build(files);
+    if (!reply.rom || !current) return reply;
+    const { filePath, canceled } = await dialog.showSaveDialog(window!, {
+      title: 'Export ROM',
+      buttonLabel: 'Export',
+      defaultPath: join(current.dir, romFileName(parseProject(files).project!.name)),
+      filters: [{ name: 'NES ROM', extensions: ['nes'] }],
+    });
+    if (!canceled && filePath) await writeFile(filePath, reply.rom);
+    return reply;
+  },
+
   chooseEmulator: async () => {
     const { filePaths } = await dialog.showOpenDialog(window!, {
       title: 'Choose an emulator',
@@ -219,6 +233,8 @@ function menu(): Menu {
         { label: 'Play', accelerator: 'F5', click: send('play') },
         { label: 'Open in Emulator', accelerator: 'F6', click: send('play-external') },
         { label: 'Choose Emulator…', click: () => void handlers.chooseEmulator() },
+        { type: 'separator' },
+        { label: 'Export ROM…', click: send('export-rom') },
       ],
     },
     {

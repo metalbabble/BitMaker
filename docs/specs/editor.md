@@ -61,6 +61,8 @@ how many boxes they take, counted by the same code that lays them out for the RO
   Each project's save is kept in local storage under its folder, until Erase save.
 - **External:** opens the ROM in the chosen emulator, or Mesen. The ROM is named after the game, because
   emulators name saves after the ROM.
+- **Export ROM** (Game menu) builds first and reports problems as Play does, then asks where to save. It suggests the
+  game's name in the project's folder. Cancelling saves nothing.
 
 ## Packaging
 

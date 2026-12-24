@@ -10,7 +10,7 @@ import type { Feature } from './text.ts';
 
 const run = promisify(execFile);
 const RUNTIME_SOURCES = ['core', 'camera', 'room', 'instances', 'sprites'];
-const FEATURE_SOURCES: Record<Feature, string[]> = { MESSAGES: ['digits', 'message'], STATUS: ['digits', 'status'], SAVES: ['save'], MATH: ['math'] };
+const FEATURE_SOURCES: Record<Feature, string[]> = { MESSAGES: ['digits', 'message'], STATUS: ['digits', 'status'], SAVES: ['save'], MATH: ['math'], BLANKS: [] };
 
 export interface EngineOptions {
   /** Configures the sound engine, or null to leave it out. */

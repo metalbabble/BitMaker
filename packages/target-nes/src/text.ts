@@ -12,7 +12,7 @@ const CODES = { end: 0, line: 1, page: 2, number: 3, firstGlyph: 4 } as const;
 const DIGITS = GLYPHS.slice(0, 11);
 
 /** Parts of the engine that only games which need them contain. Each defines a symbol for the assembler. */
-export const FEATURES = ['MESSAGES', 'STATUS', 'SAVES', 'MATH'] as const;
+export const FEATURES = ['MESSAGES', 'STATUS', 'SAVES', 'MATH', 'BLANKS'] as const;
 export type Feature = (typeof FEATURES)[number];
 
 export interface Usage {

@@ -36,6 +36,8 @@ test.each([
   ['explode();', 'unknown-function'],
   ['room_goto(room_z);', 'unknown-room'],
   ['instance_create(0, 0, obj_z);', 'unknown-object'],
+  ['x = instance_count(obj_z);', 'unknown-object'],
+  ['instance_count(obj_a);', 'script-argument'],
   ['alarm_set(2, 10);', 'script-argument'],
   ['alarm_set(0, 300);', 'number-range'],
   ['global.score = -1;', 'number-range'],
@@ -72,6 +74,16 @@ test('hardware rules', () => {
   expect(codes(p)).toEqual(['no-follow', 'scanline-limit']);
   p.rooms['room_a'].width = 200;
   expect(codes(p)).toEqual(['room-size', 'room-size']);
+
+  // Blank pieces are not drawn, so five sprites with an empty half are not too many for a line.
+  const half = project({ objects: { obj_a: object({ sprite: 'spr_big' }) } });
+  half.sprites['spr_big']!.frames = [Array.from({ length: 16 }, () => '0'.repeat(8) + '1'.repeat(8))];
+  half.rooms['room_a'] = room(Array.from({ length: 5 }, (_, i) => ({ object: 'obj_a', x: 20 + i * 20, y: 50 })));
+  expect(codes(half)).toEqual([]);
+
+  const long = project();
+  long.sprites['spr_small']!.frames = Array.from({ length: 256 }, () => long.sprites['spr_small']!.frames[0]!);
+  expect(codes(long)).toEqual(['too-many-frames']);
 
   const big = project();
   big.sprites['spr_big']!.width = 12;

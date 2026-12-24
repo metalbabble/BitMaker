@@ -7,6 +7,8 @@ export const NES = {
   blockSize: 16,
   screenBlocks: { width: 16, height: 15 },
   tilesPerTable: 256,
+  /** Image numbers are one byte. */
+  framesPerSprite: 255,
   spritesPerScreen: 64,
   spritesPerScanline: 8,
   /** Must match runtime/bitmaker.inc. */

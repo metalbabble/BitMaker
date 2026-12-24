@@ -25,6 +25,9 @@ i_source:       .res MAX_INSTANCES
 i_facing:       .res MAX_INSTANCES
 i_user:         .res MAX_INSTANCES * USER_BYTES
 
+.segment "WRAM"
+type_count:     .res 256        ; instances of each type; load_room clears the ones in use
+
 .segment "ZEROPAGE"
 px:             .res 2
 py:             .res 2
@@ -35,6 +38,7 @@ old_edge:       .res 1
 pair:           .res 1
 pair_a:         .res 1
 pair_b:         .res 1
+left_b:         .res 1          ; instances of B still to look at, or more after an event has run
 step_index:     .res 1
 
 .segment "CODE"
@@ -115,8 +119,13 @@ find:
     ldx self
     rts
 found:
-    lda arg_type
+    ldy arg_type
+    tya
     sta i_type,x
+    lda type_count,y
+    clc
+    adc #1
+    sta type_count,y
     lda px
     sta i_x_lo,x
     lda px+1
@@ -525,7 +534,8 @@ outside:
     rts
 .endproc
 
-; For each collision event: every instance of A against every instance of B.
+; For each collision event: every instance of A against every instance of B. Most events of a large game are
+; for objects that are not here, so those must cost next to nothing.
 .global run_collisions
 .proc run_collisions
     lda #0
@@ -535,22 +545,31 @@ next_pair:
     lda col_a,y
     bne :+
     rts
-:   sta pair_a
+:   tax
+    lda type_count,x
+    beq absent
+    stx pair_a
     lda col_b,y
-    sta pair_b
+    tax
+    lda type_count,x
+    beq absent
+    stx pair_b
     ldx #0
 loop_a:
     lda i_type,x
     cmp pair_a
     bne next_a
     stx self
+    ldy pair_b
+    lda type_count,y
+    sta left_b
     ldy #0
 loop_b:
     lda i_type,y
     cmp pair_b
     bne next_b
     cpy self
-    beq next_b
+    beq looked
     sty other
     jsr overlapping
     bcc no_hit
@@ -566,8 +585,13 @@ loop_b:
     lda i_type,x
     cmp pair_a
     bne next_a                  ; self was destroyed
+    lda #0                      ; the event may have made more: look at every slot
+    sta left_b
 no_hit:
     ldy other
+looked:
+    dec left_b
+    beq next_a                  ; that was the last one
 next_b:
     iny
     cpy #MAX_INSTANCES
@@ -576,6 +600,7 @@ next_a:
     inx
     cpx #MAX_INSTANCES
     bne loop_a
+absent:
     inc pair
     jmp next_pair
 .endproc

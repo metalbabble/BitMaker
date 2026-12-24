@@ -74,19 +74,20 @@ export function App() {
     document.title = state ? `${state.project.name}${unsaved ? ' (edited)' : ''} – BitMaker` : 'BitMaker';
   }, [state?.project.name, unsaved, state === null]);
 
-  const play = useCallback(async (external: boolean) => {
+  /** Builds the game, then plays it here, opens it in an emulator or saves it as a file. */
+  const build = useCallback(async (method: 'build' | 'playExternal' | 'exportRom') => {
     const s = store.get();
     if (!s) return;
     setBusy(true);
     try {
-      const reply = await (external ? bridge.playExternal : bridge.build)(serializeProject(s.project));
+      const reply = await bridge[method](serializeProject(s.project));
       setBuilt(reply.budgets.filter((b) => b.id.startsWith('prg-')));
       if (!reply.rom) {
         const first = reply.diagnostics.find((d) => d.severity === 'error');
         throw new Error(`The game can’t be built yet. ${first ? first.message : ''}\nSee Problems below.`);
       }
       setError(null);
-      if (!external) setRom(reply.rom);
+      if (method === 'build') setRom(reply.rom);
     } finally {
       setBusy(false);
     }
@@ -114,8 +115,13 @@ export function App() {
       // Text boxes have their own undo.
       undo: () => (isTyping() ? document.execCommand('undo') : store.undo()),
       redo: () => (isTyping() ? document.execCommand('redo') : store.redo()),
-      play: () => !rom && !busy && play(false),
-      'play-external': () => !rom && !busy && play(true),
+      play: () => !rom && !busy && build('build'),
+      'play-external': () => !rom && !busy && build('playExternal'),
+      'export-rom': () => {
+        // The game's name, which may be half typed, becomes the file's name.
+        (document.activeElement as HTMLElement | null)?.blur();
+        return !rom && !busy && build('exportRom');
+      },
     };
     Promise.resolve()
       .then(commands[command])

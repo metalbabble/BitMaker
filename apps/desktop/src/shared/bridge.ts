@@ -15,7 +15,7 @@ export interface BuildReply {
 }
 
 /** A sample's command is its folder's name. */
-export const COMMANDS = ['new', 'open', 'save', 'save-and-close', 'undo', 'redo', 'play', 'play-external'] as const;
+export const COMMANDS = ['new', 'open', 'save', 'save-and-close', 'undo', 'redo', 'play', 'play-external', 'export-rom'] as const;
 export type Command = (typeof COMMANDS)[number] | SampleFolder;
 
 export interface Bridge {
@@ -35,6 +35,8 @@ export interface Bridge {
   /** Asks for a song exported from FamiStudio. Null if cancelled. */
   chooseSongFile(): Promise<{ name: string; text: string } | null>;
   playExternal(files: ProjectFiles): Promise<BuildReply>;
+  /** Builds what is on screen, then asks where to save the ROM. Cancelling saves nothing. */
+  exportRom(files: ProjectFiles): Promise<BuildReply>;
   /** Returns the chosen emulator's name, or null if cancelled. */
   chooseEmulator(): Promise<string | null>;
   openGuide(): Promise<void>;
@@ -53,6 +55,7 @@ export const METHODS = [
   'buildPreview',
   'chooseSongFile',
   'playExternal',
+  'exportRom',
   'chooseEmulator',
   'openGuide',
 ] as const satisfies readonly (keyof Bridge)[];

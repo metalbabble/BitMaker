@@ -101,6 +101,7 @@ JOY1       = $4016
 .global i_user                  ; USER_BYTES arrays of MAX_INSTANCES bytes
 
 ; --- cartridge RAM ---
+.global type_count              ; instances of each type now, indexed as i_type
 .global vram_buf
 .global row_lo, row_hi          ; address of each row of the room map
 
@@ -137,11 +138,13 @@ JOY1       = $4016
 .global start_room
 .global room_lo, room_hi, room_bank
 .global block_tl, block_tr, block_bl, block_br, block_solid, block_palette
+.global type_total             ; the number of objects, and one for type 0
 .global obj_bank                ; where the object's code is; FIXED_BANK for the bank at $c000
 .global script_lo, script_hi, script_bank
 .global obj_sprite, obj_flags, obj_w, obj_h
 .global obj_right, obj_bottom   ; width and height less one
-.global spr_base, spr_frames, spr_frame_tiles, spr_duration, spr_cols, spr_rows, spr_palette
+.global spr_tiles_lo, spr_tiles_hi ; address of each sprite's tile numbers: every frame, row by row
+.global spr_frames, spr_frame_tiles, spr_duration, spr_cols, spr_rows, spr_palette
 .global evt_create_lo, evt_create_hi, evt_step_lo, evt_step_hi
 .global evt_interact_lo, evt_interact_hi
 .global evt_alarm0_lo, evt_alarm0_hi, evt_alarm1_lo, evt_alarm1_hi

@@ -1,6 +1,6 @@
 import { expect, test } from 'vitest';
 import { compose } from './compose.ts';
-import { boot, object, project, room, script } from './helpers.ts';
+import { boot, cyclesOf, object, project, room, script } from './helpers.ts';
 
 /** Frames of game logic completed in 100 video frames. */
 async function speed(count: number, tileCollision: boolean): Promise<number> {
@@ -75,4 +75,18 @@ test.concurrent.each([
   nes.run(100);
   expect(nes.peek('cam_x') | (nes.peek('cam_x', 1) << 8)).toBeGreaterThan(150);
   expect((nes.peek('frame_count') - before) & 0xff).toBe(100);
+});
+
+test.concurrent('collision events cost next to nothing while either object is absent', async () => {
+  const events = 40;
+  const names = Array.from({ length: events }, (_, i) => `obj_x${i}`);
+  const cost = async (hero: boolean) => {
+    const obj_hero = object({ sprite: 'spr_big', events: names.map((name) => ({ on: 'collision', with: name, actions: script('image_index = 0;') })) });
+    const others = Object.fromEntries(names.map((name) => [name, object({ sprite: 'spr_small' })]));
+    const instances = hero ? [{ object: 'obj_hero', x: 100, y: 100 }] : names.slice(0, 20).map((name) => ({ object: name, x: 100, y: 100 }));
+    const nes = await boot(project({ objects: { obj_hero, ...others }, rooms: { room_a: room(instances) } }));
+    return cyclesOf(nes, 'run_collisions') / events;
+  };
+  expect(await cost(true)).toBeLessThan(60);
+  expect(await cost(false)).toBeLessThan(60);
 });

@@ -56,3 +56,5 @@ Newest last. To change one, add a new entry that says which it replaces.
     projects. A new version number on `main` is what makes a release, so there is no tag to forget or mistype.
 25. **The guide is Markdown in `docs/guide`, shown in the app.** It works offline, reads well on a repository's page, and
     always matches the version it came with.
+26. **Sprites list their tiles.** Tiles in a row could not be shared between frames. The list costs a byte of the fixed
+    bank for each 8x8 piece, and drawing got no slower, because rows off the screen are now skipped whole.

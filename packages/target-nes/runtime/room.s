@@ -203,6 +203,11 @@ places_done:
 :   sta i_type,x
     dex
     bpl :-
+    inx                         ; 0
+:   sta type_count,x
+    inx
+    cpx #<type_total            ; 0 when there are 255 objects, and then X comes round to it
+    bne :-
     sta cam_x
     sta cam_x+1
     sta cam_y
@@ -440,8 +445,7 @@ slot:
     cmp #2
     bcc next_slot
 far:
-    lda #0
-    sta i_type,x
+    jsr free_slot
     ldy i_source,x
     beq next_slot
     lda #UNLOADED
@@ -490,10 +494,23 @@ done:
     rts
 .endproc
 
-; Frees instance X, for good if it was placed in the room. Keeps X.
-.proc instance_destroy
+; Empties slot X, which is in use. Keeps X.
+.proc free_slot
+    ldy i_type,x
+    lda type_count,y
+    sec
+    sbc #1
+    sta type_count,y
     lda #0
     sta i_type,x
+    rts
+.endproc
+
+; Frees instance X, for good if it was placed in the room. Keeps X.
+.proc instance_destroy
+    lda i_type,x
+    beq :+                      ; the event has destroyed it already
+    jsr free_slot
     ldy i_source,x
     beq :+
     lda #DESTROYED

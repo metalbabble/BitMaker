@@ -102,7 +102,7 @@ off_screen:
     rts
 .endproc
 
-; Draws image acc of sprite Y at px, py. Keeps X.
+; Draws image acc of sprite Y at px, py. Keeps X. Uses tmp.
 .proc draw_sprite
     lda px+1
     ora py+1
@@ -119,13 +119,20 @@ off_screen:
     lda spr_rows,y
     sta st_rows
     ldx acc
-    lda spr_base,y
+    lda spr_tiles_hi,y
+    sta tmp+1
+    lda spr_tiles_lo,y
     clc
 :   dex
     bmi :+
     adc spr_frame_tiles,y
     bcc :-
-:   sta acc
+    inc tmp+1
+    clc
+    bcc :-
+:   sta tmp                     ; the tile numbers of the image
+    lda #0
+    sta acc                     ; place in them
     pla
     sta acc+1
     lda px
@@ -136,10 +143,14 @@ row:
     lda st_columns
     sta st_left
 column:
-    lda acc
+    ldy acc
+    lda (tmp),y
+.ifdef BLANKS
+    beq :+
+.endif
     ldy acc+1
     jsr add_tile
-    inc acc
+:   inc acc
     lda px
     clc
     adc #8

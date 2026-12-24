@@ -51,6 +51,15 @@ There are 24 slots stored as parallel arrays (`i_type`, `i_x_lo`, ...) so a slot
 any field. `i_type` is 0 when free, otherwise the object's number starting at 1. Each slot has 16
 bytes for the object's own variables.
 
+`type_count` holds how many slots each type has now. `instance_create` and `free_slot` keep it, so nothing else may
+write `i_type`, except `load_room`, which clears both. Collision events for absent objects are skipped with it, and
+scripts read it with `instance_count`.
+
+## Sprites
+
+Each sprite has a list of tile numbers, `spr_tiles`: every frame, row by row. When any sprite in the game has a blank
+8x8 piece, `BLANKS` is defined and sprite tile 0 is the blank one, which is never drawn.
+
 ## Rules for event code
 
 - X is always the current slot (`self`). Runtime routines called from event code keep it.
@@ -82,7 +91,8 @@ vertical blank after OAM DMA, so nothing else of size fits in the same frame. So
 | Limit | Value | When exceeded |
 |---|---|---|
 | Background tiles | 256 | Error. Identical tiles are shared. |
-| Sprite tiles | 256 | Error. Not shared yet. |
+| Sprite tiles | 256 | Error. Identical tiles are shared, and all blank ones count as one. |
+| Frames in a sprite | 255 | Error |
 | Sprites on screen | 64 (8x8 each) | Extra ones are not drawn that frame |
 | Sprites per scanline | 8 | Warning for a room's starting layout; draw order rotates, so they flicker |
 | Background palettes | One per 16x16 block | Built into the format |
@@ -98,5 +108,6 @@ Measured in `HeadlessNes` with 16x16 objects running a small step event and one 
 | 14 stopping at solid blocks | 60 fps |
 | 16 stopping at solid blocks | 30 fps |
 
-Solid block checks are the main cost. `tests/performance.test.ts` guards 12. Scrolling will need
-part of this time, so checking only the leading edge is part of that milestone.
+Solid block checks are the main cost. `tests/performance.test.ts` guards 12. A collision event costs about 30 cycles a
+frame while its object has no instances, and 45 while only the other one is absent; the same file guards that too.
+`cyclesOf` in `tests/helpers.ts` measures any engine routine.

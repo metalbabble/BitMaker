@@ -38,6 +38,8 @@ export type IrExpr =
   | { kind: 'binary'; type: ValueType; op: '+' | '-' | '*' | '/' | '%'; left: IrExpr; right: IrExpr }
   /** A whole number from 0 to one below `limit`. */
   | { kind: 'random'; type: 'int'; limit: IrExpr }
+  /** How many instances of an object there are now. */
+  | { kind: 'instance_count'; type: 'int'; object: string }
   | ({ kind: 'call'; type: ValueType } & IrCall)
   | { kind: 'to_fixed'; type: 'fixed'; operand: IrExpr }
   | { kind: 'floor'; type: 'int'; operand: IrExpr };

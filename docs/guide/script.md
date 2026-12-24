@@ -68,6 +68,7 @@ while (tile_solid(x, y)) { y -= 1; }
 |---|---|
 | `instance_create(x, y, obj_star);` | Makes an instance |
 | `instance_destroy();` | Removes this one; `instance_destroy(other);` the other |
+| `instance_count(obj_star)` | How many there are now, for limits such as `if (instance_count(obj_shot) < 3)`. In scrolling rooms, only those near the screen count |
 | `room_goto(room_2);` | Goes to a room, or starts this one again |
 | `alarm_set(0, 60);` | Runs the event **Alarm 0** after 60 frames, one second. There is also alarm 1 |
 | `grid_move(dir_left, 1);` | Walks one block at 1, 2 or 4 pixels a frame |

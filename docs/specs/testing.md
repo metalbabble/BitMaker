@@ -8,7 +8,7 @@
 | `runtime` | Events, motion, collisions, rooms and drawing |
 | `compiler` | Mistakes produce the right diagnostic at the right place |
 | `coin-quest` | The sample game can be played |
-| `performance` | The engine keeps 60 fps at a fixed load |
+| `performance` | The engine keeps 60 fps at a fixed load, and collision events for absent objects cost next to nothing |
 | `repository` | Layering, limits shared with assembly, sample formatting |
 | `project-editing` | Saving, loading, and renames that update scripts |
 | `scrolling` | The background against the map on every frame; loading and unloading instances; grid steps |

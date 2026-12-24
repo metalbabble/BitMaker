@@ -3,7 +3,7 @@
  * Run with `pnpm test:app`. Set BITMAKER_SHOTS to a folder to keep screenshots.
  */
 import assert from 'node:assert/strict';
-import { cp, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
+import { cp, mkdtemp, readFile, rm, stat, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -58,6 +58,15 @@ const answerDialog = (app: ElectronApplication, method: 'showSaveDialog' | 'show
   );
 const command = (app: ElectronApplication, name: string) =>
   app.evaluate(({ BrowserWindow }, n) => BrowserWindow.getAllWindows()[0]!.webContents.send('command', n), name);
+
+/** Waits until a file is there and complete: a ROM is always the same size. */
+async function waitForFile(path: string, size = 16 + 128 * 1024) {
+  for (let tries = 0; tries < 50 * patience; tries++) {
+    if ((await stat(path).catch(() => null))?.size === size) return;
+    await new Promise((done) => setTimeout(done, 100));
+  }
+  throw new Error(`${path} was not written`);
+}
 
 const shot = async (page: Page, name: string) => {
   if (shots) await page.screenshot({ path: join(shots, `${name}.png`) });
@@ -274,6 +283,36 @@ async function makeGameFromNothing() {
     assert.notEqual((await picture(page)).hash, before.hash, 'the picture should change while moving');
     await page.keyboard.press('Escape');
     await page.getByTestId('play-screen').waitFor({ state: 'detached' });
+
+    // Export asks where to save, suggesting the game's name, and saves the same ROM that Play built
+    const exported = join(work, 'Exported.nes');
+    await app.evaluate(({ dialog }, filePath) => {
+      dialog.showSaveDialog = (async (_: unknown, options: Electron.SaveDialogOptions) => {
+        (globalThis as { suggested?: string | undefined }).suggested = options.defaultPath;
+        return { canceled: false, filePath };
+      }) as unknown as typeof dialog.showSaveDialog;
+    }, exported);
+    await command(app, 'export-rom');
+    await waitForFile(exported);
+    assert.equal(await app.evaluate(() => (globalThis as { suggested?: string }).suggested), join(dir, 'My Game.nes'));
+    assert.deepEqual(await readFile(exported), await readFile(join(dir, 'build', 'game.nes')));
+
+    // A game with an error is not exported, and the reason is shown before any question
+    await app.evaluate(({ dialog }) => {
+      dialog.showSaveDialog = async () => {
+        throw new Error('asked where to save a game that has errors');
+      };
+    });
+    await page.locator('.tree-item', { hasText: 'obj_hero' }).click();
+    await button(page, 'If').click();
+    await page.getByLabel('Condition').last().fill('global.nothing');
+    await page.getByText('None. Your game is ready to play.').waitFor({ state: 'detached' });
+    await command(app, 'export-rom');
+    await page.getByRole('alert').filter({ hasText: 'The game can’t be built yet.' }).waitFor();
+    await button(page, 'Dismiss').click();
+    await command(app, 'undo');
+    await command(app, 'undo');
+    await page.getByText('None. Your game is ready to play.').waitFor();
 
     await command(app, 'save');
     await page.waitForFunction(() => !document.title.includes('edited'));

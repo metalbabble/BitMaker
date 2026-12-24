@@ -17,20 +17,26 @@ export function encodeTile(rows: readonly string[], tx: number, ty: number): Uin
   return out;
 }
 
+const isBlank = (tile: Uint8Array) => tile.every((byte) => byte === 0);
+
+/** The 8x8 pieces of one frame, row by row. */
+function encodeFrame(sprite: Sprite, frame: readonly string[]): Uint8Array[] {
+  const [cols, rows] = [sprite.width / 8, sprite.height / 8];
+  const out: Uint8Array[] = [];
+  for (let y = 0; y < rows; y++) for (let x = 0; x < cols; x++) out.push(encodeTile(frame, x, y));
+  return out;
+}
+
 /** A 256-tile pattern table. Keeps counting past the end so budgets can report the overflow. */
 class PatternTable {
   readonly tiles: Uint8Array[] = [];
   private readonly known = new Map<string, number>();
 
-  add(tile: Uint8Array): number {
-    return this.tiles.push(tile) - 1;
-  }
-
   addUnique(tile: Uint8Array): number {
     const key = tile.join();
     let index = this.known.get(key);
     if (index === undefined) {
-      index = this.add(tile);
+      index = this.tiles.push(tile) - 1;
       this.known.set(key, index);
     }
     return index;
@@ -46,7 +52,8 @@ class PatternTable {
 export interface PackedSprite {
   name: string;
   sprite: Sprite;
-  baseTile: number;
+  /** Tile of each 8x8 piece: frame by frame, row by row. */
+  tiles: number[];
   cols: number;
   rows: number;
 }
@@ -72,6 +79,8 @@ export interface Graphics {
   statusGlyphs: number[];
   backgroundTiles: number;
   spriteTiles: number;
+  /** Some sprite has empty pieces. They are all tile 0, which is not drawn. */
+  blanks: boolean;
 }
 
 /** Tiles of the box's border, clockwise from the top left. A thin line with cut corners. */
@@ -138,15 +147,14 @@ export function packGraphics(project: Project, used: Usage = NOTHING_USED): Grap
     [...GLYPHS].map((c) => (chars.has(c) ? table.addUnique(encodeTile(glyphRows(c, ink, colour), 0, 0)) : 0));
   const messageGlyphs = glyphs(used.message, paper, background);
 
-  // The drawing code steps through consecutive tiles, so sprite tiles are not shared yet.
+  const pieces = Object.values(project.sprites).flatMap((s) => s.frames.flatMap((f) => encodeFrame(s, f)));
+  const blanks = pieces.some(isBlank);
+  if (blanks) foreground.addUnique(new Uint8Array(16));
   const sprites = Object.entries(project.sprites).map(([name, sprite]): PackedSprite => {
     const cols = sprite.width / 8;
     const rows = sprite.height / 8;
-    const baseTile = foreground.tiles.length;
-    for (const frame of sprite.frames) {
-      for (let y = 0; y < rows; y++) for (let x = 0; x < cols; x++) foreground.add(encodeTile(frame, x, y));
-    }
-    return { name, sprite, baseTile, cols, rows };
+    const tiles = sprite.frames.flatMap((frame) => encodeFrame(sprite, frame).map((tile) => foreground.addUnique(tile)));
+    return { name, sprite, tiles, cols, rows };
   });
 
   const statusGlyphs = glyphs(used.status, 0, foreground);
@@ -164,6 +172,7 @@ export function packGraphics(project: Project, used: Usage = NOTHING_USED): Grap
     statusGlyphs,
     backgroundTiles: background.tiles.length,
     spriteTiles: foreground.tiles.length,
+    blanks,
   };
 }
 

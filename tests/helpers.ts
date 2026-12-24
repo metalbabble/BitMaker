@@ -76,3 +76,38 @@ export async function boot(p: Project, frames = 10, options: NesOptions = {}): P
 export function slotsOf(nes: HeadlessNes, type: number): number[] {
   return Array.from({ length: 24 }, (_, i) => i).filter((i) => nes.peek('i_type', i) === type);
 }
+
+/** The most CPU cycles that one call of an engine routine takes in the next `frames` frames. */
+export function cyclesOf(nes: HeadlessNes, label: string, frames = 10): number {
+  const { nes: machine, symbols } = nes as unknown as {
+    nes: { cpu: { emulate(untilFrameEnd?: boolean): number; cycles: number; REG_PC: number; REG_SP: number }; ppu: { frameEnded: boolean } };
+    symbols: Record<string, number>;
+  };
+  const { cpu, ppu } = machine;
+  const start = symbols[label];
+  if (start === undefined) throw new Error(`no symbol named '${label}'`);
+  const step = cpu.emulate.bind(cpu);
+  let most = 0;
+  /** Where the call being measured started. */
+  let call: { stack: number; cycles: number } | null = null;
+  // jsnes runs a whole frame in one go; this looks at every instruction instead.
+  cpu.emulate = () => {
+    const before = cpu.cycles;
+    do {
+      if (!call && cpu.REG_PC === start) call = { stack: cpu.REG_SP, cycles: cpu.cycles };
+      step(false);
+      if (call && cpu.REG_SP > call.stack) {
+        most = Math.max(most, cpu.cycles - call.cycles);
+        call = null;
+      }
+    } while (!ppu.frameEnded);
+    return cpu.cycles - before;
+  };
+  try {
+    nes.run(frames);
+  } finally {
+    delete (cpu as Partial<typeof cpu>).emulate; // back to the method of its class
+  }
+  if (most === 0) throw new Error(`'${label}' never ran to its end`);
+  return most;
+}

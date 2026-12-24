@@ -1,6 +1,6 @@
 # Real consoles
 
-BitMaker's games are files that end in `.nes`. After **Play**, the newest one is `build/game.nes` in your project's folder. **Open in emulator** makes a copy with your game's name.
+BitMaker's games are files that end in `.nes`. To get yours, choose **Game > Export ROM…** and choose where to save it.
 
 ## In an emulator
 
@@ -8,7 +8,7 @@ Choose **Game > Choose Emulator**, then press F6. [Mesen](https://www.mesen.ca) 
 
 ## On an NES
 
-You need a flash cartridge: one that takes a memory card. Copy the `.nes` file to the card, put it in and choose the game from the cartridge's menu.
+You need a flash cartridge: one that takes a memory card. Export the ROM to the card, or copy it there, put it in and choose the game from the cartridge's menu.
 
 - Games use the **MMC1** board, also called mapper 1, with 128 KB of program and 8 KB of graphics memory (CHR RAM). Every common flash cartridge supports it.
 - Games that save use the cartridge's save memory. Many flash cartridges only write it to the card when you press Reset, so do that before turning the console off.

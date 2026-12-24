@@ -18,6 +18,7 @@ const RESOURCE_CALLS: Record<string, { role: Role; at: number }> = {
   music_play: { role: 'songs', at: 0 },
   sound_play: { role: 'sounds', at: 0 },
   instance_create: { role: 'objects', at: 2 },
+  instance_count: { role: 'objects', at: 0 },
   draw_sprite: { role: 'sprites', at: 2 },
 };
 

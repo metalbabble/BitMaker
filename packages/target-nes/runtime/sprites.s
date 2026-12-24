@@ -7,9 +7,10 @@ oam_start:      .res 1          ; rotates so that crowded scanlines flicker inst
 oam_index:      .res 1
 oam_left:       .res 1
 oam_first:      .res 1          ; where instances start, after the status display
-tile:           .res 1
+tiles:          .res 2          ; the tile numbers of the image, row by row
+row_first:      .res 1          ; place in `tiles` of the row's leftmost tile on screen
+row_step:       .res 1          ; from one row to the next: cols, or less than 0 when mirrored
 tile_step:      .res 1          ; from one column to the next: 1, or -1 when mirrored
-tile_skip:      .res 1          ; added after each row
 attributes:     .res 1
 rows:           .res 1
 cols:           .res 1
@@ -149,56 +150,55 @@ done:
 .proc draw_one
     lda spr_cols,y
     sta cols
+    sta row_step
     lda spr_rows,y
     sta rows
     lda spr_palette,y
     sta attributes
+    lda spr_tiles_hi,y
+    sta tiles+1
     lda i_image,x
     sta cols_left               ; borrowed as the multiply counter
-    lda spr_base,y
+    lda spr_tiles_lo,y
     clc
 :   dec cols_left
     bmi :+
-    adc spr_frame_tiles,y       ; tile numbers never pass 255, so carry stays clear
+    adc spr_frame_tiles,y
     bcc :-
-:   sta tile
+    inc tiles+1
+    clc
+    bcc :-
+:   sta tiles
+    lda #0
+    sta row_first
     lda #1
     sta tile_step
-    lda #0
-    sta tile_skip
     lda i_flip_x,x
     beq :+
     lda #$40
     ora attributes
     sta attributes
-    clc                         ; start at the last column
-    lda tile
-    adc cols
-    sec
-    sbc #1
-    sta tile
+    ldx cols                    ; start at the last column
+    dex
+    stx row_first
     lda #<-1
     sta tile_step
-    lda cols
-    asl a
-    sta tile_skip
+    ldx self
 :   lda i_flip_y,x
     beq :+
     lda #$80
     ora attributes
     sta attributes
-    lda tile                    ; start at the last row
+    lda row_first               ; start at the last row
     clc
     adc spr_frame_tiles,y
     sec
     sbc cols
-    sta tile
-    lda tile_skip
+    sta row_first
+    lda #0
     sec
     sbc cols
-    sec
-    sbc cols
-    sta tile_skip
+    sta row_step
 :   lda i_y_lo,x
     clc                         ; subtracts one more: sprites appear one line below their Y value
     sbc cam_y
@@ -207,6 +207,20 @@ done:
     sbc cam_y+1
     sta draw_y+1
 row:
+    lda draw_y+1
+    bne next_row
+    lda draw_y
+    cmp #239
+    bcs next_row
+.ifdef MESSAGES
+    ldx box_open
+    beq :+
+    sec
+    sbc box_clip                ; hidden in the 71 places that touch the 64 lines of the box
+    cmp #71
+    bcc next_row
+:
+.endif
     ldx self
     lda i_x_lo,x
     sec
@@ -217,21 +231,13 @@ row:
     sta draw_x+1
     lda cols
     sta cols_left
+    ldy row_first
 column:
     lda draw_x+1
-    ora draw_y+1
     bne hidden
-    lda draw_y
-    cmp #239
-    bcs hidden
-.ifdef MESSAGES
-    ldx box_open
-    beq :+
-    sec
-    sbc box_clip                ; hidden in the 71 places that touch the 64 lines of the box
-    cmp #71
-    bcc hidden
-:
+.ifdef BLANKS
+    lda (tiles),y
+    beq hidden                  ; tile 0 is the blank one in games that have any
 .endif
     lda oam_left
     beq done
@@ -239,7 +245,7 @@ column:
     ldx oam_index
     lda draw_y
     sta oam,x
-    lda tile
+    lda (tiles),y
     sta oam+1,x
     lda attributes
     sta oam+2,x
@@ -253,30 +259,33 @@ column:
     ldx oam_first
 :   stx oam_index
 hidden:
-    lda tile
+    dec cols_left
+    beq next_row
+    tya
     clc
     adc tile_step
-    sta tile
+    tay
     lda draw_x
     clc
     adc #8
     sta draw_x
-    bcc :+
+    bcc column
     inc draw_x+1
-:   dec cols_left
-    bne column
-    lda tile
+    jmp column
+next_row:
+    dec rows
+    beq done
+    lda row_first
     clc
-    adc tile_skip
-    sta tile
+    adc row_step
+    sta row_first
     lda draw_y
     clc
     adc #8
     sta draw_y
     bcc :+
     inc draw_y+1
-:   dec rows
-    bne row
+:   jmp row
 done:
     rts
 .endproc

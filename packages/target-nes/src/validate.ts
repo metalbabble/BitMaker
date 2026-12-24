@@ -1,5 +1,5 @@
 /** Hardware rules. The editor runs these as the user works, so keep them fast and pure. */
-import type { Diagnostic, Project, Room } from '@bitmaker/format';
+import type { Diagnostic, Project, Room, Sprite } from '@bitmaker/format';
 import type { Graphics } from './graphics.ts';
 import { NES, ROOM_SIZES } from './limits.ts';
 
@@ -12,6 +12,15 @@ export interface CrowdedLine {
   count: number;
 }
 
+/** How many of the 8x8 pieces in each row of a sprite's first frame have something in them. */
+function drawnPerRow(sprite: Sprite): number[] {
+  const frame = sprite.frames[0] ?? [];
+  return Array.from({ length: Math.ceil(sprite.height / 8) }, (_, row) => {
+    const lines = frame.slice(row * 8, row * 8 + 8);
+    return Array.from({ length: Math.ceil(sprite.width / 8) }, (_, col) => lines.some((l) => /[1-3]/.test(l.slice(col * 8, col * 8 + 8)))).filter(Boolean).length;
+  });
+}
+
 /** Room lines where the starting layout can show more sprites than the console draws on a line. */
 export function crowdedLines(project: Project, room: Room): CrowdedLine[] {
   const lines = new Map<number, { x: number; end: number; tiles: number }[]>();
@@ -19,8 +28,9 @@ export function crowdedLines(project: Project, room: Room): CrowdedLine[] {
     const name = project.objects[object]?.sprite;
     const sprite = name ? project.sprites[name] : undefined;
     if (!sprite) continue;
-    const part = { x, end: x + sprite.width, tiles: sprite.width / 8 };
+    const drawn = drawnPerRow(sprite);
     for (let line = y; line < Math.min(y + sprite.height, room.height * NES.blockSize); line++) {
+      const part = { x, end: x + sprite.width, tiles: drawn[(line - y) >> 3] ?? 0 };
       const parts = lines.get(line);
       if (parts) parts.push(part);
       else lines.set(line, [part]);
@@ -96,6 +106,9 @@ export function validateForNes(project: Project, graphics: Graphics): Diagnostic
     const where = `sprites/${name}.json`;
     if (sprite.width % 8 || sprite.height % 8 || sprite.width > 64 || sprite.height > 64) {
       report('error', 'sprite-size', where, 'sprite sizes must be multiples of 8, up to 64x64');
+    }
+    if (sprite.frames.length > NES.framesPerSprite) {
+      report('error', 'too-many-frames', where, `a sprite can have ${NES.framesPerSprite} frames, not ${sprite.frames.length}`);
     }
     sprite.frames.forEach((f, i) => checkPixels(f, sprite.width, sprite.height, `${where}#frames[${i}]`));
   }

@@ -302,6 +302,7 @@ class EventWriter {
   /** The operand for a value that needs no code to compute, or null. */
   private direct(e: IrExpr): Operand | null {
     if (e.kind === 'literal') return { setup: [], lo: `#${e.raw & 0xff}`, hi: `#${e.raw >> 8}` };
+    if (e.kind === 'instance_count') return { setup: [], lo: `type_count+${this.numbers.objects.get(e.object)}`, hi: '#0' };
     if (e.kind !== 'ref') return null;
     const operand = this.address(e.ref);
     return e.ref.type === 'byte' ? { ...operand, hi: '#0' } : operand;
@@ -559,7 +560,7 @@ export function generate(project: Project, program: Program, graphics: Graphics,
   const collisions = handlers.flatMap((h) => h.collisions);
 
   lines.push('', '.segment "RODATA"');
-  lines.push(`start_room = ${rooms.get(project.startRoom)}`);
+  lines.push(`start_room = ${rooms.get(project.startRoom)}`, `type_total = ${program.objects.length + 1}`);
   for (const kind of ['create', 'step', 'alarm0', 'alarm1', 'interact'] as const) {
     pointers(`evt_${kind}`, [null, ...handlers.map((h) => h[kind])]);
   }
@@ -587,7 +588,6 @@ export function generate(project: Project, program: Program, graphics: Graphics,
   for (const key of ['sprite', 'flags', 'w', 'h', 'right', 'bottom'] as const) table(`obj_${key}`, [0, ...perObject.map((o) => o[key])]);
 
   const perSprite = graphics.sprites.map((s) => ({
-    base: s.baseTile,
     frames: s.sprite.frames.length,
     frame_tiles: s.cols * s.rows,
     duration: s.sprite.frameDuration,
@@ -595,9 +595,11 @@ export function generate(project: Project, program: Program, graphics: Graphics,
     rows: s.rows,
     palette: s.sprite.palette,
   }));
-  for (const key of ['base', 'frames', 'frame_tiles', 'duration', 'cols', 'rows', 'palette'] as const) {
+  for (const key of ['frames', 'frame_tiles', 'duration', 'cols', 'rows', 'palette'] as const) {
     table(`spr_${key}`, [0, ...perSprite.map((s) => s[key])]);
   }
+  pointers('spr_tiles', [null, ...graphics.sprites.map((_, i) => `tiles__${i + 1}`)]);
+  graphics.sprites.forEach((s, i) => table(`tiles__${i + 1}`, s.tiles));
 
   (['tl', 'tr', 'bl', 'br'] as const).forEach((corner, i) => {
     table(`block_${corner}`, graphics.blocks.map((b) => b.tiles[i]!));
