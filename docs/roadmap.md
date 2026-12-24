@@ -35,13 +35,13 @@ mirrored sprites, and object code in any bank ([specs/nes-runtime.md](specs/nes-
 
 Built: the icon, licences and notices, samples and a guide with three tutorials in the app, a hardware test game, and a
 GitHub workflow that builds, tests, signs and drafts a release for every system. See [releasing.md](releasing.md).
+The [hardware test](hardware-test.md) passed on a real NES on 24 December 2026.
 
 To do, in this order:
 
 1. Run the workflow on GitHub for the first time. Until then the Windows, Linux and Intel Mac packages are untested.
 2. Add the Apple certificate and key, and check that the signed app opens on another Mac.
-3. Run the [hardware test](hardware-test.md) on a real NES.
-4. Publish 0.9.0, a beta. When people other than us have made games with it, 1.0.
+3. Publish 0.9.0, a beta. When people other than us have made games with it, 1.0.
 
 ## Later
 

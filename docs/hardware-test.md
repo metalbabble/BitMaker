@@ -29,4 +29,4 @@ Wrong colours in the top or bottom 8 pixels, only while screen 4 is moving, are 
 
 | Date | Console | Cartridge | Version | Result |
 |---|---|---|---|---|
-| | | | | Not run yet |
+| 2026-12-24 | NES, on a CRT TV | Flash cartridge | 0.9.0 | All six screens right, about 10 runs, saves kept. A larger game, Blast Bot, was also played |
