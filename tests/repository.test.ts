@@ -68,6 +68,13 @@ test('the app offers every sample, and versions agree', async () => {
   expect(await version('apps/desktop/package.json')).toBe(await version('package.json'));
 });
 
+test('the engine needs no files from cc65, which the app does not ship', async () => {
+  const runtime = join(ROOT, 'packages/target-nes/runtime');
+  for (const file of (await readdir(runtime)).filter((f) => /\.(s|inc)$/.test(f))) {
+    expect((await readFile(join(runtime, file), 'utf8')).match(/^\s*\.macpack.*/m), file).toBeNull();
+  }
+});
+
 test('malformed files are reported with their location', async () => {
   const { project, diagnostics } = await loadProject(join(ROOT, 'tests/fixtures/malformed'));
   expect(project).toBeNull();

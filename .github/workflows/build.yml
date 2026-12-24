@@ -70,6 +70,8 @@ jobs:
           git clone --depth 1 --branch "$CC65" https://github.com/cc65/cc65 cc65
           make -C cc65/src -j4 ca65 ld65
           cp cc65/LICENSE cc65/bin/
+          # The programs remember this folder. People who install BitMaker do not have it.
+          rm -r cc65/asminc
 
       - run: pnpm install --frozen-lockfile
       - run: pnpm typecheck

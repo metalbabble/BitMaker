@@ -20,6 +20,8 @@ const shots = process.env['BITMAKER_SHOTS'];
 /** Run against a packaged app instead of the development build. */
 const packaged = process.env['BITMAKER_APP'];
 const plainPath = process.platform === 'win32' ? `${process.env['SystemRoot']}\\System32` : '/usr/bin:/bin';
+/** Windows and Linux do not draw hidden windows, so CI shows them. */
+const hidden = process.env['CI'] && process.platform !== 'darwin' ? '' : '1';
 /** Shared CI machines are slow, above all to start programs. */
 const patience = process.env['CI'] ? 5 : 1;
 
@@ -28,7 +30,7 @@ async function launch(userData: string): Promise<{ app: ElectronApplication; pag
     executablePath: packaged ?? (electronPath as unknown as string),
     args: [...(packaged ? [] : [appDir]), `--user-data-dir=${join(work, userData)}`],
     // A packaged app must not need tools from PATH.
-    env: { ...process.env, BITMAKER_HIDDEN: '1', ...(packaged && { PATH: plainPath, BITMAKER_CC65: '' }) } as Record<string, string>,
+    env: { ...process.env, BITMAKER_HIDDEN: hidden, ...(packaged && { PATH: plainPath, BITMAKER_CC65: '' }) } as Record<string, string>,
     timeout: 8_000 * patience,
   });
   // Closing with unsaved edits asks a question nobody can see: answer "Don't Save".

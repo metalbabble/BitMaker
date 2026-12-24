@@ -1,7 +1,34 @@
 ; Shared declarations for the runtime and for generated code.
 ; See docs/specs/nes-runtime.md. MAX_INSTANCES, USER_BYTES and MAX_PLACED must match src/limits.ts.
 
-.macpack longbranch
+; Branches that reach any distance: a plain branch when the target is known to be near, otherwise a jump.
+; Ours rather than ca65's `.macpack longbranch`, which needs a file that the app does not ship.
+.macro long_branch near, inverse, target
+        .if .def(target) .and .const((*-2)-(target)) .and ((*+2)-(target) < 127)
+        near target
+        .else
+        inverse *+5
+        jmp target
+        .endif
+.endmacro
+.macro jeq target
+        long_branch beq, bne, target
+.endmacro
+.macro jne target
+        long_branch bne, beq, target
+.endmacro
+.macro jcs target
+        long_branch bcs, bcc, target
+.endmacro
+.macro jcc target
+        long_branch bcc, bcs, target
+.endmacro
+.macro jmi target
+        long_branch bmi, bpl, target
+.endmacro
+.macro jpl target
+        long_branch bpl, bmi, target
+.endmacro
 
 MAX_INSTANCES = 24
 USER_BYTES    = 16              ; user variable bytes per instance

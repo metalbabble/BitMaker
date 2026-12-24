@@ -2,7 +2,6 @@
 
 `.github/workflows/build.yml` builds, tests and packages the app for macOS (Apple silicon and Intel), Windows and
 Linux on every push to GitHub. A version tag also makes a **draft** release, which a person checks and publishes.
-Gitea keeps running its own quick check, `.gitea/workflows/ci.yml`.
 
 ## Set up once
 

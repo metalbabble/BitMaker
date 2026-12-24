@@ -21,7 +21,7 @@ Samples: Sky Hop (platformer) and Lantern Isle (overworld).
 ## 4. Sound (done)
 
 See [specs/audio.md](specs/audio.md): FamiStudio songs, a sound effect editor, sound in Play, and music in
-all three samples. CI runs on Gitea.
+all three samples. CI runs on GitHub.
 
 ## 5. RPG and polish (done)
 
