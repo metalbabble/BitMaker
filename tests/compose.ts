@@ -36,8 +36,8 @@ function track(text: string, instrument: number): string[] {
   let chosen = false;
   for (const word of text.trim().split(/\s+/)) {
     const [name = '', length = ''] = word.split(':');
-    // The engine's first short note is the C at 65 Hz, note number 36.
-    const code = name === '-' ? 0 : /^\d+$/.test(name) ? Number(name) + 1 : noteNumber(name) - 35;
+    // The engine's first short note is the C at 65 Hz, note number 36. It plays noise at the pitch (code + 12) % 16.
+    const code = name === '-' ? 0 : /^\d+$/.test(name) ? ((Number(name) + 3) % 16) + 1 : noteNumber(name) - 35;
     if (code < 0 || code > 63) throw new Error(`${name} is out of range`);
     const bytes = [code];
     // Only just before a note, as FamiStudio does: a note also restarts the envelopes. Choosing an

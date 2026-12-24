@@ -54,6 +54,18 @@ test.concurrent('a song plays the notes that were written', async () => {
   near(game.hear(20).pitch, 880);
 });
 
+test.concurrent('higher noise notes in a song sound higher', async () => {
+  const drums = compose({ title: 'Noise', instruments: [steady], parts: [['-:200', 0], ['-:200', 0], ['-:200', 0], ['0:20 3:20 6:20 9:20', 0]] });
+  const game = await listen({ songs: { song_a: drums } }, 'music_play(song_a);');
+  const heard: number[] = [];
+  for (let i = 0; i < 4; i++) {
+    heard.push(game.hear(10).pitch);
+    game.hear(10);
+  }
+  expect(heard).toEqual([...heard].sort((a, b) => a - b));
+  expect(heard[3]).toBeGreaterThan(heard[0]! * 10);
+});
+
 test.concurrent('music stops, starts again and switches between songs', async () => {
   const game = await listen(
     { songs: { song_a: tune('A4'), song_b: tune('A5') } },
