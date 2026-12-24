@@ -75,6 +75,8 @@ guide and everyone's licences. The icon is drawn by `scripts/icon.ts`. Signing, 
 ## Samples, version and guide
 
 - **New from Sample** copies a sample into a new folder and opens the copy. `src/shared/samples.ts` lists them.
+- **The start screen** has the icon's crumbling blocks down its left edge. They are decoration: hidden from screen readers
+  and never under the content.
 - **The version** is beside the name on the start screen and in About BitMaker (the app menu on macOS, Help elsewhere).
 - **Help > BitMaker Guide** (F1) opens `docs/guide` in a window of its own. `scripts/guide.ts` makes its pages when
   the app is built, and knows only the Markdown those pages use. The window runs no scripts, and only opens

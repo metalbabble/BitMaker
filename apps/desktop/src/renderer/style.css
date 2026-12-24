@@ -171,6 +171,54 @@ button[aria-pressed='true'] {
   padding: 7px 10px;
 }
 
+/* Whole rows only, so a short window never cuts a block or lets the halves overlap. */
+.block-wall {
+  position: absolute;
+  left: 0;
+  height: round(down, 50%, 32px);
+  max-height: 448px;
+  display: flex;
+  overflow: hidden;
+  pointer-events: none;
+}
+.block-wall.top {
+  top: 0;
+}
+.block-wall.bottom {
+  bottom: 0;
+  align-items: flex-end;
+}
+.block-wall svg {
+  flex: none;
+}
+.block .face {
+  fill: light-dark(#cbc7c1, #2d2b2a);
+}
+.block .shine {
+  fill: var(--panel);
+}
+.block .shade {
+  fill: var(--line);
+}
+.block.gold .face {
+  fill: light-dark(#e0a020, #eab04d);
+}
+.block.red .face {
+  fill: var(--accent-fill);
+}
+.block.gold .shine {
+  fill: #fdeeb5;
+}
+.block.gold .shade {
+  fill: #a8650f;
+}
+.block.red .shine {
+  fill: #e5757a;
+}
+.block.red .shade {
+  fill: #6d0d13;
+}
+
 /* Frame */
 .workspace {
   height: 100%;

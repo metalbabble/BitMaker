@@ -20,6 +20,7 @@ import { PlayWindow } from './play/PlayWindow.tsx';
 import { ResourceTree } from './ResourceTree.tsx';
 import { StatusPanel, tabFor } from './StatusPanel.tsx';
 import { store, tabKey, useEditor, type EditorState, type Tab } from './store.ts';
+import { BlockWall } from './ui/BlockWall.tsx';
 import { isTyping, NameInput } from './ui/Fields.tsx';
 
 const folderName = (dir: string) => dir.split(/[\\/]/).at(-1) ?? dir;
@@ -154,6 +155,7 @@ function Welcome({ command }: { command: (c: Command) => () => void }) {
   useEffect(() => void bridge.recent().then(setRecent, showError), []);
   return (
     <main className="welcome">
+      <BlockWall />
       <h1>
         BitMaker <small className="muted">{VERSION}</small>
       </h1>
