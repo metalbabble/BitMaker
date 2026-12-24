@@ -10,7 +10,7 @@ if (env.BITMAKER_REQUIRE_SIGNING && process.platform === 'darwin' && !notarized)
 export default {
   appId: 'com.bitmaker.app',
   productName: 'BitMaker',
-  copyright: 'Copyright © 2026 BitMaker contributors',
+  copyright: 'Copyright © 2026 metalbabble.com. MIT License.',
   artifactName: 'BitMaker-${version}-${os}-${arch}.${ext}',
   directories: { output: 'release', buildResources: 'resources' },
   // Everything is bundled into dist/, so no node_modules are needed.
@@ -37,5 +37,5 @@ export default {
   },
   win: { target: ['nsis'] },
   nsis: { oneClick: false, allowToChangeInstallationDirectory: true },
-  linux: { target: ['AppImage', 'deb'], category: 'Development', executableName: 'bitmaker', maintainer: 'BitMaker contributors' },
+  linux: { target: ['AppImage', 'deb'], category: 'Development', executableName: 'bitmaker', maintainer: 'metalbabble.com' },
 };

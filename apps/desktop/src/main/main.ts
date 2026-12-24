@@ -320,7 +320,7 @@ void app.whenReady().then(async () => {
     applicationVersion: VERSION,
     // macOS would repeat the version in brackets
     version: '',
-    copyright: 'Copyright © 2026 BitMaker contributors',
+    copyright: 'Copyright © 2026 metalbabble.com. MIT License.',
     website: 'https://github.com/metalbabble/BitMaker',
   });
   Menu.setApplicationMenu(menu());

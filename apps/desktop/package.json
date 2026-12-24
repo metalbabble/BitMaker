@@ -3,7 +3,7 @@
   "productName": "BitMaker",
   "version": "0.9.0",
   "description": "Make NES games with sprites, objects, rooms and events",
-  "author": "BitMaker contributors",
+  "author": "metalbabble.com",
   "private": true,
   "type": "module",
   "license": "MIT",
