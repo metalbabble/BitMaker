@@ -14,7 +14,10 @@ What comes next is in the [roadmap](docs/roadmap.md).
 
 ## Try it
 
-Needs Node 24+, pnpm, and [cc65](https://cc65.github.io/) (`brew install cc65`).
+Download it for macOS, Windows or Linux from [releases](https://github.com/metalbabble/BitMaker/releases/latest). It has
+everything it needs.
+
+To run it from this repository instead, you need Node 24+, pnpm, and [cc65](https://cc65.github.io/) (`brew install cc65`).
 
 ```bash
 pnpm install

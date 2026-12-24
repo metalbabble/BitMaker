@@ -1,18 +1,20 @@
 # Releasing
 
 `.github/workflows/build.yml` builds, tests and packages the app for macOS (Apple silicon and Intel), Windows and
-Linux on every push to GitHub. A version tag also makes a **draft** release, which a person checks and publishes.
+Linux on every push to GitHub. When `main` has a
+version that is not released yet, it also publishes a [release](https://github.com/metalbabble/BitMaker/releases) with
+the installers.
 
-## Set up once
+## Sign the Mac app (not set up yet)
 
-1. **GitHub.** Make an empty public repository and push to it. Actions are free for public ones. The commit history
-   becomes public too.
-2. **Apple.** Join the [Apple Developer Program](https://developer.apple.com/programs/). Then:
-   - Create a **Developer ID Application** certificate, and export it with its key from Keychain Access as a `.p12`
-     file with a password.
-   - In App Store Connect, under Users and Access, Integrations, make a **team API key** with the Developer role.
-     Note its key ID and the issuer ID, and download the `.p8` file.
-3. **Secrets.** In the GitHub repository, under Settings, Secrets and variables, Actions, add:
+Without this, macOS makes people choose **Open Anyway** in System Settings the first time.
+
+1. Join the [Apple Developer Program](https://developer.apple.com/programs/).
+2. Create a **Developer ID Application** certificate, and export it with its key from Keychain Access as a `.p12` file
+   with a password.
+3. In App Store Connect, under Users and Access, Integrations, make a **team API key** with the Developer role. Note
+   its key ID and the issuer ID, and download the `.p8` file.
+4. In the GitHub repository, under Settings, Secrets and variables, Actions, add:
 
    | Secret | Value |
    |---|---|
@@ -24,18 +26,27 @@ Linux on every push to GitHub. A version tag also makes a **draft** release, whi
 
 Never put these in the repository, a chat or an issue.
 
-Without the secrets, packages get an ad-hoc signature. A tag then fails on purpose, so that an unsigned Mac app is
-never released by accident.
+Once `MAC_CERTIFICATE` is there, a build that cannot be signed and notarized fails. Then take the Mac warning out of
+`docs/download-notes.md`.
 
 ## Each release
 
-1. Run the [hardware test](hardware-test.md) and write down the result.
-2. Set the version in `package.json` and `apps/desktop/package.json`; a test checks that they agree. Write
-   `docs/release-notes.md`.
-3. Run `pnpm verify`, `pnpm test:app` and `pnpm test:mesen`, and commit.
-4. Tag it: `git tag v0.9.0`, then push the tag to GitHub.
-5. When the build is done, download each file from the draft release, open it on its system, and make a game from a
-   sample. Then publish the draft.
+1. After changes to the engine, run `pnpm test:mesen` and the [hardware test](hardware-test.md). GitHub runs neither.
+2. Set the version, in both `package.json` files, with one of these:
+
+   ```bash
+   pnpm bump patch
+   ```
+
+   `minor`, `major` and exact versions such as `1.0.0` or `1.0.0-beta.1` work too. One with `-beta` is published as a
+   pre-release.
+3. Write what changed in the new section of `CHANGELOG.md`. A test fails while it is empty.
+4. Commit and push to `main`. The release appears in 10 minutes or so, once every system has built and passed its
+   tests. If any fails, nothing is published: fix it and push again, with the same version.
+5. Download a file or two and make a game from a sample.
+
+Pushes that keep the version only build and test. The notes are that section and `docs/download-notes.md`. To see them:
+`node scripts/release.ts notes`. Never replace the files of a release: publish a new version.
 
 ## Details
 

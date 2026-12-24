@@ -14,6 +14,7 @@
 | `scrolling` | The background against the map on every frame; loading and unloading instances; grid steps |
 | `scrolling-samples` | Both scrolling samples, played to the end |
 | `scripts` | Loops, locals, scripts, random numbers, mirrored sprites, and code spread over banks |
+| `release` | Versions only go up, and the changelog covers the current one |
 | `power-on` | Samples start the same with junk in every memory, as on a real console |
 | `hardware-test` | The game for real consoles reaches each screen and keeps its save |
 | `guide` | Every example in `docs/guide` compiles, and tutorials 2 and 3 are built from their own text and played |

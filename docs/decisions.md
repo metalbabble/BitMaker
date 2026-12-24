@@ -53,6 +53,6 @@ Newest last. To change one, add a new entry that says which it replaces.
     copied into every game, and nobody should owe a notice for a game they made. FamiStudio's engine keeps its own
     terms, which only ask for a notice in copies of its source.
 24. **GitHub is the project's home, and builds its releases.** It lends Windows, Linux and Intel Mac machines to public
-    projects.
+    projects. A new version number on `main` is what makes a release, so there is no tag to forget or mistype.
 25. **The guide is Markdown in `docs/guide`, shown in the app.** It works offline, reads well on a repository's page, and
     always matches the version it came with.

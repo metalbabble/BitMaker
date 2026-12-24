@@ -31,17 +31,16 @@ saves, and characters that can be talked to and block a grid step. Lantern Isle 
 Also random numbers, loops, division, local variables and scripts ([specs/script-language.md](specs/script-language.md)),
 mirrored sprites, and object code in any bank ([specs/nes-runtime.md](specs/nes-runtime.md#code-in-banks)).
 
-## 6. Release (waiting for the steps below)
+## 6. Release (nearly done)
 
 Built: the icon, licences and notices, samples and a guide with three tutorials in the app, a hardware test game, and a
-GitHub workflow that builds, tests, signs and drafts a release for every system. See [releasing.md](releasing.md).
+GitHub workflow that builds and tests on every system, and publishes each new version. See [releasing.md](releasing.md).
 The [hardware test](hardware-test.md) passed on a real NES on 24 December 2026.
 
-To do, in this order:
+To do:
 
-1. Run the workflow on GitHub for the first time. Until then the Windows, Linux and Intel Mac packages are untested.
-2. Add the Apple certificate and key, and check that the signed app opens on another Mac.
-3. Publish 0.9.0, a beta. When people other than us have made games with it, 1.0.
+- Sign the Mac app, when there is an Apple Developer membership.
+- 1.0, when people other than us have made games with it.
 
 ## Later
 

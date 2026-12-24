@@ -8,6 +8,10 @@ import { buildGuide } from './guide.ts';
 
 const root = fileURLToPath(new URL('..', import.meta.url));
 
+const { version } = JSON.parse(await readFile(join(root, 'package.json'), 'utf8')) as { version: string };
+/** Lets the app say which version it is; declared in src/shared/version.ts. */
+const define = { __BITMAKER_VERSION__: JSON.stringify(version) };
+
 /** Folders of the packages from npm that end up in the app. */
 const packages = new Set<string>();
 const listPackages = (): Plugin => ({
@@ -45,6 +49,7 @@ const node = (name: 'main' | 'preload', format: 'es' | 'cjs', file: string): Inl
   root,
   configFile: false,
   logLevel: 'warn',
+  define,
   plugins: [listPackages()],
   ssr: { noExternal: true, external: ['electron'] },
   build: {
@@ -65,6 +70,7 @@ await Promise.all([
     base: './',
     configFile: false,
     logLevel: 'warn',
+    define,
     plugins: [react(), listPackages()],
     build: { outDir: `${root}dist/renderer`, emptyOutDir: true, chunkSizeWarningLimit: 2000 },
   }),

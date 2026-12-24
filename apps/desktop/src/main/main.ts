@@ -8,6 +8,7 @@ import { buildNesRom, nameRom, type Toolchain } from '@bitmaker/target-nes/node'
 import { app, BrowserWindow, dialog, ipcMain, Menu, shell, type MenuItemConstructorOptions } from 'electron';
 import type { Bridge, BuildReply, Command, METHODS, OpenedProject } from '../shared/bridge.ts';
 import { SAMPLES } from '../shared/samples.ts';
+import { VERSION } from '../shared/version.ts';
 import { SettingsStore } from './settings.ts';
 
 const here = fileURLToPath(new URL('.', import.meta.url));
@@ -232,7 +233,7 @@ function menu(): Menu {
       ],
     },
     { role: 'windowMenu' },
-    { role: 'help', submenu: [{ label: 'BitMaker Guide', accelerator: 'F1', click: () => void openGuide() }] },
+    { role: 'help', submenu: [{ label: 'BitMaker Guide', accelerator: 'F1', click: () => void openGuide() }, ...(mac ? [] : [{ label: 'About BitMaker', click: () => app.showAboutPanel() }])] },
   ];
   return Menu.buildFromTemplate(template);
 }
@@ -298,6 +299,14 @@ app.on('activate', () => {
 // Not a top-level await: Electron only becomes ready once this module has finished loading.
 void app.whenReady().then(async () => {
   await settings.load();
+  app.setAboutPanelOptions({
+    applicationName: 'BitMaker',
+    applicationVersion: VERSION,
+    // macOS would repeat the version in brackets
+    version: '',
+    copyright: 'Copyright © 2026 BitMaker contributors',
+    website: 'https://github.com/metalbabble/BitMaker',
+  });
   Menu.setApplicationMenu(menu());
   createWindow();
 });

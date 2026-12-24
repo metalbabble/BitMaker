@@ -69,9 +69,10 @@ package:folder` skips the installer. The package holds this machine's ca65 and l
 guide and everyone's licences. The icon is drawn by `scripts/icon.ts`. Signing, Windows, Linux and releases:
 [releasing.md](../releasing.md).
 
-## Samples and guide
+## Samples, version and guide
 
 - **New from Sample** copies a sample into a new folder and opens the copy. `src/shared/samples.ts` lists them.
+- **The version** is beside the name on the start screen and in About BitMaker (the app menu on macOS, Help elsewhere).
 - **Help > BitMaker Guide** (F1) opens `docs/guide` in a window of its own. `scripts/guide.ts` makes its pages when
   the app is built, and knows only the Markdown those pages use. The window runs no scripts, and only opens
   `https` links, in the browser.

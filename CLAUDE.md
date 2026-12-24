@@ -13,6 +13,7 @@ run directly by Node with no build step, plus a 6502 runtime assembled with ca65
 - `pnpm test:mesen`: plays the samples in Mesen, if installed. Run it after changing boot, NMI, mapper
   scrolling or message box code.
 - `pnpm app`: open the editor. `pnpm package`: build an installer for this platform.
+- `pnpm bump patch`: set a new version. Pushing one to `main` publishes a release, so only when asked.
 - `pnpm bitmaker check|build|play|shot samples/coin-quest`: use the compiler.
   `shot -o <file.png>` saves a screenshot; look at it after any change to drawing.
 

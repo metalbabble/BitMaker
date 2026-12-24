@@ -154,6 +154,11 @@ button[aria-pressed='true'] {
   font-size: 34px;
   letter-spacing: -0.02em;
 }
+.welcome h1 small {
+  font-size: 15px;
+  font-weight: 400;
+  letter-spacing: 0;
+}
 .welcome section {
   display: flex;
   flex-direction: column;

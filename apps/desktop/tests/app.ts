@@ -635,6 +635,8 @@ async function openTheSample() {
   const { app, page, problems } = await launch('user-2');
   try {
     await page.getByRole('heading', { name: 'Start from a sample' }).waitFor();
+    const { version } = JSON.parse(await readFile(join(appDir, 'package.json'), 'utf8')) as { version: string };
+    await page.getByRole('heading', { name: `BitMaker ${version}`, exact: true }).waitFor();
     await shot(page, 'welcome');
 
     // The guide opens beside the editor, and its links work

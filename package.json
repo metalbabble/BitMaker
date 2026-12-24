@@ -16,6 +16,7 @@
     "test:app": "pnpm --filter @bitmaker/desktop test:app",
     "hardware-test": "node --disable-warning=ExperimentalWarning packages/cli/src/main.ts build tests/hardware-test",
     "verify": "pnpm typecheck && pnpm test",
+    "bump": "node scripts/release.ts bump",
     "package": "pnpm --filter @bitmaker/desktop package"
   },
   "devDependencies": {

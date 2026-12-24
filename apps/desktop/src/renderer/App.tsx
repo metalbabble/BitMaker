@@ -3,6 +3,7 @@ import { formatDiagnostic, parseProject, serializeProject, type Diagnostic, type
 import { checkForNes, type Budget } from '@bitmaker/target-nes';
 import type { Command, OpenedProject } from '../shared/bridge.ts';
 import { SAMPLES, type SampleFolder } from '../shared/samples.ts';
+import { VERSION } from '../shared/version.ts';
 import { bridge, onError, showError } from './bridge.ts';
 import { addResource, allNames, FOLDER_INFO, freeName, newProject } from './defaults.ts';
 import { ObjectEditor } from './editors/ObjectEditor.tsx';
@@ -146,7 +147,9 @@ function Welcome({ command }: { command: (c: Command) => () => void }) {
   useEffect(() => void bridge.recent().then(setRecent, showError), []);
   return (
     <main className="welcome">
-      <h1>BitMaker</h1>
+      <h1>
+        BitMaker <small className="muted">{VERSION}</small>
+      </h1>
       <p>Make games for the NES.</p>
       <div className="row">
         <button className="primary" onClick={command('new')}>
